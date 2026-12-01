@@ -62,34 +62,33 @@ jobs:
         run: |
           cd backend
           
-          # 1. Démarrer le serveur directement avec Node
+          # 1. Démarrer le serveur
           node src/server.js & 
           APP_PID=$!
           
-          # 2. Attendre que le serveur démarre
+          # 2. Attendre le démarrage
           sleep 4
           
-          # 3. Tester que la base allumée renvoie 200
+          # 3. Test 200 (Base allumée)
           echo "--- Test 1 : Base allumée (Attendu: 200) ---"
           curl -f http://localhost:4000/api/health || exit 1
           
-          # 4. Arrêter la base de données
+          # 4. Arrêter la base
           echo "--- Arrêt de PostgreSQL ---"
           docker stop $(docker ps -q --filter "ancestor=postgres:16-alpine")
           sleep 3
           
-          # 5. Tester que la base arrêtée renvoie 503 (ou 000 si le serveur crash)
+          # 5. Test 503 (Base arrêtée)
           echo "--- Test 2 : Base arrêtée (Attendu: 503) ---"
-          # Le || echo "000" empêche curl de faire planter le script avec l'exit code 7
           STATUS_CODE=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:4000/api/health || echo "000")
           echo "Status code reçu : $STATUS_CODE"
           
           if [ "$STATUS_CODE" -ne 503 ]; then 
-            echo "Erreur : le serveur n'a pas renvoyé 503 (reçu: $STATUS_CODE)"
+            echo "Erreur : le serveur n'a pas renvoyé 503"
             exit 1
           fi
           
-          # 6. Nettoyage : arrêter le serveur
+          # 6. Nettoyage
           kill $APP_PID
 
       - name: Build Docker Backend
@@ -97,7 +96,6 @@ jobs:
 
       - name: Build Complet (docker compose)
         run: |
-          # Créer un .env factice pour le build
           echo "DB_USER=postgres" > .env
           echo "DB_PASSWORD=postgres" >> .env
           echo "DB_NAME=carnet_scolaire" >> .env
