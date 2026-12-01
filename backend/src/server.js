@@ -3,6 +3,14 @@ const cors = require('cors');
 const pool = require('./config/db');
 require('dotenv').config();
 
+// Filet de sécurité pour empêcher le crash du serveur
+process.on('uncaughtException', (err) => {
+  console.error('Uncaught Exception:', err.message);
+});
+process.on('unhandledRejection', (reason, promise) => {
+  console.error('Unhandled Rejection at:', promise, 'reason:', reason);
+});
+
 const authRoutes = require('./routes/auth');
 const adminRequestsRoutes = require('./routes/admin-requests');
 const settingsRoutes = require('./routes/settings');
@@ -15,13 +23,12 @@ app.use('/api/auth', authRoutes);
 app.use('/api/admin/requests', adminRequestsRoutes);
 app.use('/api/admin/settings', settingsRoutes);
 
-// Modification du Health Check
 app.get('/api/health', async (req, res) => {
   try {
-    await pool.query('SELECT 1'); // Test de connexion à la BDD
+    await pool.query('SELECT 1');
     res.json({ status: 'ok', database: 'connected' });
   } catch (err) {
-    console.error(err);
+    console.error('Healthcheck DB error:', err.message);
     res.status(503).json({ status: 'error', database: 'unreachable' });
   }
 });

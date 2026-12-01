@@ -7,9 +7,9 @@ const pool = new Pool({
   user: process.env.DB_USER || 'postgres',
   password: process.env.DB_PASSWORD || 'postgres',
   database: process.env.DB_NAME || 'carnet_scolaire',
+  connectionTimeoutMillis: 2000, // <--- AJOUTE CETTE LIGNE (Timeout de 2s)
 });
 
-// Empêche le serveur de crasher si la base de données s'arrête brutalement
 pool.on('error', (err) => {
   console.error('Erreur inattendue du pool PostgreSQL (base arrêtée) :', err.message);
 });

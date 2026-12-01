@@ -62,12 +62,12 @@ jobs:
         run: |
           cd backend
           
-          # 1. Démarrer le serveur en arrière-plan
-          npm start & 
+          # 1. Démarrer le serveur directement avec Node (plus fiable que npm start)
+          node src/server.js & 
           APP_PID=$!
           
           # 2. Attendre que le serveur démarre
-          sleep 4
+          sleep 3
           
           # 3. Tester que la base allumée renvoie 200
           echo "--- Test 1 : Base allumée (Attendu: 200) ---"
@@ -76,7 +76,7 @@ jobs:
           # 4. Arrêter la base de données
           echo "--- Arrêt de PostgreSQL ---"
           docker stop $(docker ps -q --filter "ancestor=postgres:16-alpine")
-          sleep 3
+          sleep 2
           
           # 5. Tester que la base arrêtée renvoie 503
           echo "--- Test 2 : Base arrêtée (Attendu: 503) ---"
@@ -88,7 +88,7 @@ jobs:
             exit 1
           fi
           
-          # 6. Nettoyage : arrêter le serveur
+          # 6. Nettoyage
           kill $APP_PID
 
       - name: Build Docker Backend
