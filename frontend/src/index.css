@@ -1,0 +1,169 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+
+:root {
+  /* Couleurs principales basées sur votre maquette */
+  --primary: #1e1b4b; /* Bleu nuit de la bannière */
+  --primary-light: #312e81;
+  --secondary: #0d9488; /* Vert d'eau du bouton "Justifier absence" */
+  --secondary-hover: #0f766e;
+  --bg-color: #f8fafc; /* Gris très clair du fond */
+  --surface: #ffffff; /* Blanc des cartes */
+  
+  /* Couleurs de texte */
+  --text-main: #0f172a;
+  --text-muted: #64748b;
+  
+  /* Couleurs d'accentuation (badges, icônes) */
+  --accent-purple: #8b5cf6;
+  --accent-orange: #f59e0b;
+  --accent-blue: #3b82f6;
+  --border-color: #e2e8f0;
+}
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+  font-family: 'Inter', sans-serif;
+}
+
+body {
+  background-color: var(--bg-color);
+  color: var(--text-main);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Classes utilitaires pour les cartes */
+.card {
+  background-color: var(--surface);
+  border-radius: 12px;
+  border: 1px solid var(--border-color);
+  padding: 20px;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+}
+
+/* Boutons */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  border-radius: 8px;
+  font-weight: 500;
+  font-size: 14px;
+  cursor: pointer;
+  border: none;
+  transition: all 0.2s;
+}
+
+.btn-primary {
+  background-color: var(--secondary);
+  color: white;
+}
+
+.btn-primary:hover {
+  background-color: var(--secondary-hover);
+}
+
+.btn-outline {
+  background-color: white;
+  border: 1px solid var(--border-color);
+  color: var(--text-main);
+}
+
+/* Badges */
+.badge {
+  padding: 2px 8px;
+  border-radius: 12px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* =========================================
+   AJOUTS POUR LE RESPONSIVE (RWD)
+   ========================================= */
+
+/* Structure globale du Dashboard */
+.dashboard-layout {
+  display: flex;
+  min-height: 100vh;
+}
+
+/* Sidebar Desktop */
+.sidebar {
+  width: 260px;
+  background-color: white;
+  border-right: 1px solid var(--border-color);
+  display: flex;
+  flex-direction: column;
+}
+
+/* Grilles */
+.stats-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 20px;
+}
+
+.main-grid {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: 24px;
+}
+
+/* =========================================
+   MEDIA QUERIES (Tablettes & Mobiles)
+   ========================================= */
+
+/* Tablettes (Largeur < 1024px) */
+@media (max-width: 1024px) {
+  .stats-grid {
+    grid-template-columns: repeat(2, 1fr); /* 2 colonnes au lieu de 4 */
+  }
+  .main-grid {
+    grid-template-columns: 1fr; /* 1 seule colonne */
+  }
+}
+
+/* Mobiles (Largeur < 768px) */
+@media (max-width: 768px) {
+  .dashboard-layout {
+    flex-direction: column; /* La sidebar passe en haut */
+  }
+  
+  .sidebar {
+    width: 100%;
+    border-right: none;
+    border-bottom: 1px solid var(--border-color);
+  }
+
+  /* Le menu devient une barre horizontale défilante */
+  .sidebar-nav {
+    flex-direction: row !important;
+    overflow-x: auto;
+    padding: 10px !important;
+    white-space: nowrap;
+  }
+
+  .sidebar-nav button {
+    width: auto !important;
+    flex: 0 0 auto;
+  }
+
+  .stats-grid {
+    grid-template-columns: 1fr; /* 1 seule colonne */
+  }
+
+  /* Le header s'empile */
+  .header-topbar {
+    flex-direction: column;
+    align-items: flex-start !important;
+    gap: 15px;
+    padding: 16px !important;
+  }
+
+  /* Le contenu principal a moins de marges */
+  .content-padding {
+    padding: 16px !important;
+  }
+}
