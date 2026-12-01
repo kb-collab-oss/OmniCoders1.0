@@ -58,23 +58,38 @@ jobs:
       - name: Lancer les tests de schéma
         run: cd backend && npm test
 
-      - name: "Test /health (Base de données allumée)"
+      - name: "Test /health (Base allumée -> 200, puis arrêtée -> 503)"
         run: |
           cd backend
-          # nohup permet de garder le serveur en vie pour l'étape suivante
-          nohup npm start > /dev/null 2>&1 &
-          sleep 3
+          
+          # 1. Démarrer le serveur en arrière-plan
+          npm start & 
+          APP_PID=$!
+          
+          # 2. Attendre que le serveur démarre
+          sleep 4
+          
+          # 3. Tester que la base allumée renvoie 200
+          echo "--- Test 1 : Base allumée (Attendu: 200) ---"
           curl -f http://localhost:4000/api/health || exit 1
-
-      - name: "Test /health (Base de données arrêtée - Attendu: 503)"
-        run: |
-          # Arrêter le conteneur PostgreSQL de GitHub Actions
+          
+          # 4. Arrêter la base de données
+          echo "--- Arrêt de PostgreSQL ---"
           docker stop $(docker ps -q --filter "ancestor=postgres:16-alpine")
           sleep 2
-          # Vérifier qu'on reçoit bien une 503
+          
+          # 5. Tester que la base arrêtée renvoie 503
+          echo "--- Test 2 : Base arrêtée (Attendu: 503) ---"
           STATUS_CODE=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:4000/api/health)
           echo "Status code reçu : $STATUS_CODE"
-          if [ "$STATUS_CODE" -ne 503 ]; then exit 1; fi
+          
+          if [ "$STATUS_CODE" -ne 503 ]; then 
+            echo "Erreur : le serveur n'a pas renvoyé 503"
+            exit 1
+          fi
+          
+          # 6. Nettoyage : arrêter le serveur
+          kill $APP_PID
 
       - name: Build Docker Backend
         run: docker build -t carnet-backend:test ./backend
