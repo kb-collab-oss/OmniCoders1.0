@@ -9,4 +9,9 @@ const pool = new Pool({
   database: process.env.DB_NAME || 'carnet_scolaire',
 });
 
+// Empêche le serveur de crasher si la base de données s'arrête brutalement
+pool.on('error', (err) => {
+  console.error('Erreur inattendue du pool PostgreSQL (base arrêtée) :', err.message);
+});
+
 module.exports = pool;

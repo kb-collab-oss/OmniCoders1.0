@@ -76,7 +76,7 @@ jobs:
           # 4. Arrêter la base de données
           echo "--- Arrêt de PostgreSQL ---"
           docker stop $(docker ps -q --filter "ancestor=postgres:16-alpine")
-          sleep 2
+          sleep 3
           
           # 5. Tester que la base arrêtée renvoie 503
           echo "--- Test 2 : Base arrêtée (Attendu: 503) ---"
