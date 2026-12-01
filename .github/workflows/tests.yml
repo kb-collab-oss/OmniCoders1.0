@@ -100,8 +100,10 @@ jobs:
           echo "DB_PASSWORD=postgres" >> .env
           echo "DB_NAME=carnet_scolaire" >> .env
           echo "JWT_SECRET=test" >> .env
+
+          docker compose build --no-cache
           
-          docker compose build
+
           docker compose up -d
           sleep 15
           curl -f http://localhost:8080/api/health || exit 1
