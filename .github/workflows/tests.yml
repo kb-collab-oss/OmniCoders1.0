@@ -68,21 +68,32 @@ jobs:
       - name: Installer les dépendances des Tests
         run: cd tests && npm ci
 
-      - name: Lancer les tests (Schéma + API)
-        run: cd tests && npm test
-
-      # --- TEST DU HEALTHCHECK (200 puis 503) ---
-      - name: "Test /health (Base allumée -> 200, puis arrêtée -> 503)"
+      - name: Lancer le serveur, les tests, et le Healthcheck
         run: |
           cd backend
+          # 1. Démarrer le serveur en arrière-plan
           node src/server.js & 
           APP_PID=$!
-          sleep 4
+          
+          # 2. Attendre que le serveur soit prêt
+          echo "Attente du démarrage du serveur..."
+          sleep 5
+          
+          # 3. Lancer les tests (qui vont maintenant pouvoir contacter le serveur)
+          echo "--- Lancement des tests (Schéma + API) ---"
+          cd ../tests
+          npm test
+          
+          # 4. Test du Healthcheck (Base allumée -> 200)
           echo "--- Test 1 : Base allumée (Attendu: 200) ---"
           curl -f http://localhost:4000/api/health || exit 1
+          
+          # 5. Arrêt de la base de données
           echo "--- Arrêt de PostgreSQL ---"
           docker stop $(docker ps -q --filter "ancestor=postgres:16-alpine")
           sleep 3
+          
+          # 6. Test du Healthcheck (Base arrêtée -> 503)
           echo "--- Test 2 : Base arrêtée (Attendu: 503) ---"
           STATUS_CODE=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:4000/api/health || echo "000")
           echo "Status code reçu : $STATUS_CODE"
@@ -90,6 +101,8 @@ jobs:
             echo "Erreur : le serveur n'a pas renvoyé 503"
             exit 1
           fi
+          
+          # 7. Nettoyage
           kill $APP_PID
 
       # --- BUILD DOCKER ---
