@@ -41,23 +41,37 @@ jobs:
         with:
           node-version: '20'
           cache: 'npm'
-          cache-dependency-path: backend/package-lock.json
+          cache-dependency-path: |
+            backend/package-lock.json
+            tests/package-lock.json
 
-      - name: Installer les dépendances (npm ci)
+      - name: Installer les dépendances Backend
         run: cd backend && npm ci
 
       - name: Lint (Vérifier le code)
         run: cd backend && npm run lint
 
-      - name: Migrations (1ère fois)
-        run: cd backend && npm run migrate
+      # --- INITIALISATION DE LA BASE DE DONNÉES ---
+      - name: Charger le schéma (init.sql)
+        env:
+          PGPASSWORD: ${{ env.DB_PASSWORD }}
+        run: |
+          psql -h localhost -U postgres -d ${{ env.DB_NAME }} -f database/init.sql
 
-      - name: Migrations (2ème fois - Idempotence)
-        run: cd backend && npm run migrate
+      - name: Charger les données de test (seed.sql)
+        env:
+          PGPASSWORD: ${{ env.DB_PASSWORD }}
+        run: |
+          psql -h localhost -U postgres -d ${{ env.DB_NAME }} -f database/seed.sql
 
-      - name: Lancer les tests de schéma
-        run: cd backend && npm test
+      # --- LANCEMENT DES TESTS ---
+      - name: Installer les dépendances des Tests
+        run: cd tests && npm ci
 
+      - name: Lancer les tests (Schéma + API)
+        run: cd tests && npm test
+
+      # --- TEST DU HEALTHCHECK (200 puis 503) ---
       - name: "Test /health (Base allumée -> 200, puis arrêtée -> 503)"
         run: |
           cd backend
@@ -78,6 +92,7 @@ jobs:
           fi
           kill $APP_PID
 
+      # --- BUILD DOCKER ---
       - name: Build Docker Backend
         run: docker build -t carnet-backend:test ./backend
 
