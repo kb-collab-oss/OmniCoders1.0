@@ -18,4 +18,18 @@ module.exports = [
       },
     },
   },
+  {
+    // Fonctions globales de Jest, utilisées dans les fichiers de tests
+    files: ['tests/**/*.js'],
+    languageOptions: {
+      globals: {
+        jest: 'readonly',
+        test: 'readonly',
+        expect: 'readonly',
+        describe: 'readonly',
+        beforeEach: 'readonly',
+        afterEach: 'readonly',
+      },
+    },
+  },
 ];
