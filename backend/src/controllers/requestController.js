@@ -64,7 +64,6 @@ async function approveRequest(req, res) {
 
 async function rejectRequest(req, res) {
   const { id } = req.params;
-  const { motif } = req.body;
 
   try {
     const result = await pool.query(
