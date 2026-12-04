@@ -6,8 +6,9 @@ async function login(req, res) {
   const { email, password } = req.body;
 
   try {
+    // Nouveau schéma : id au lieu de id_utilisateur, mot_de_passe_hash au lieu de mot_de_passe
     const result = await pool.query(
-      'SELECT id_utilisateur, nom, prenom, email, mot_de_passe, role FROM utilisateur WHERE email = $1',
+      'SELECT id, email, mot_de_passe_hash, role FROM utilisateur WHERE email = $1',
       [email]
     );
 
@@ -16,19 +17,19 @@ async function login(req, res) {
     }
 
     const user = result.rows[0];
-    const valid = await bcrypt.compare(password, user.mot_de_passe);
+    const valid = await bcrypt.compare(password, user.mot_de_passe_hash);
 
     if (!valid) {
       return res.status(401).json({ error: 'Email ou mot de passe incorrect' });
     }
 
     const token = jwt.sign(
-      { id: user.id_utilisateur, role: user.role, email: user.email },
+      { id: user.id, role: user.role, email: user.email },
       process.env.JWT_SECRET || 'secret_dev',
       { expiresIn: '24h' }
     );
 
-    res.json({ token, role: user.role, nom: user.nom, prenom: user.prenom });
+    res.json({ token, role: user.role, email: user.email });
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Erreur serveur' });

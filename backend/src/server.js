@@ -1,9 +1,9 @@
 const express = require('express');
 const cors = require('cors');
 const pool = require('./config/db');
+const { authenticate } = require('./middleware/auth');
 require('dotenv').config();
 
-// Filet de sécurité pour empêcher le crash du serveur
 process.on('uncaughtException', (err) => {
   console.error('Uncaught Exception:', err.message);
 });
@@ -18,6 +18,11 @@ const settingsRoutes = require('./routes/settings');
 const app = express();
 app.use(cors());
 app.use(express.json());
+
+// Route factice pour le test
+app.get('/api/me/notes', authenticate, (req, res) => {
+  res.json({ message: "Notes de l'utilisateur" });
+});
 
 app.use('/api/auth', authRoutes);
 app.use('/api/admin/requests', adminRequestsRoutes);

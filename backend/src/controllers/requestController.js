@@ -1,14 +1,12 @@
 const pool = require('../config/db');
 const bcrypt = require('bcrypt');
 
-// Lister toutes les demandes de comptes (en attente, approuvées, refusées)
 async function getRequests(req, res) {
   try {
     const result = await pool.query(
-      `SELECT dr.id_demande, dr.nom, dr.prenom, dr.email, dr.role_demande,
-              dr.statut, dr.date_demande, dr.motif_refus
-       FROM demande_compte dr
-       ORDER BY dr.date_demande DESC`
+      `SELECT id, nom, prenom, email, role_demande, statut, cree_le
+       FROM demande_compte
+       ORDER BY cree_le DESC`
     );
     res.json(result.rows);
   } catch (err) {
@@ -17,7 +15,6 @@ async function getRequests(req, res) {
   }
 }
 
-// Approuver une demande
 async function approveRequest(req, res) {
   const { id } = req.params;
   const client = await pool.connect();
@@ -26,7 +23,7 @@ async function approveRequest(req, res) {
     await client.query('BEGIN');
 
     const demande = await client.query(
-      'SELECT * FROM demande_compte WHERE id_demande = $1 AND statut = $2',
+      'SELECT * FROM demande_compte WHERE id = $1 AND statut = $2',
       [id, 'en_attente']
     );
 
@@ -38,16 +35,15 @@ async function approveRequest(req, res) {
     const d = demande.rows[0];
     const hash = await bcrypt.hash('MotDePasseTemporaire123!', 10);
 
-    // Créer l'utilisateur
+    // Nouveau schéma : etablissement_id, mot_de_passe_hash
     const userResult = await client.query(
-      `INSERT INTO utilisateur (nom, prenom, email, mot_de_passe, role)
-       VALUES ($1, $2, $3, $4, $5) RETURNING id_utilisateur`,
-      [d.nom, d.prenom, d.email, hash, d.role_demande]
+      `INSERT INTO utilisateur (etablissement_id, email, mot_de_passe_hash, role)
+       VALUES ((SELECT id FROM etablissement LIMIT 1), $1, $2, $3) RETURNING id`,
+      [d.email, hash, d.role_demande]
     );
 
-    // Mettre à jour le statut de la demande
     await client.query(
-      'UPDATE demande_compte SET statut = $1, date_traitement = NOW() WHERE id_demande = $2',
+      'UPDATE demande_compte SET statut = $1, traite_le = NOW() WHERE id = $2',
       ['approuvee', id]
     );
 
@@ -55,18 +51,17 @@ async function approveRequest(req, res) {
 
     res.json({
       message: 'Demande approuvée, compte créé',
-      id_utilisateur: userResult.rows[0].id_utilisateur,
+      id_utilisateur: userResult.rows[0].id,
     });
   } catch (err) {
-    console.error(err);
     await client.query('ROLLBACK');
+    console.error(err);
     res.status(500).json({ error: 'Erreur lors de l’approbation' });
   } finally {
     client.release();
   }
 }
 
-// Refuser une demande
 async function rejectRequest(req, res) {
   const { id } = req.params;
   const { motif } = req.body;
@@ -74,10 +69,10 @@ async function rejectRequest(req, res) {
   try {
     const result = await pool.query(
       `UPDATE demande_compte
-       SET statut = 'refusee', motif_refus = $1, date_traitement = NOW()
-       WHERE id_demande = $2 AND statut = 'en_attente'
+       SET statut = 'refusee', traite_le = NOW()
+       WHERE id = $1 AND statut = 'en_attente'
        RETURNING *`,
-      [motif || 'Non spécifié', id]
+      [id]
     );
 
     if (result.rows.length === 0) {

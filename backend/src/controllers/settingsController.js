@@ -13,7 +13,7 @@ async function getSettings(req, res) {
 }
 
 async function updateSettings(req, res) {
-  const { parametres } = req.body; // { cle1: valeur1, cle2: valeur2 }
+  const { parametres } = req.body;
 
   if (!parametres || typeof parametres !== 'object') {
     return res.status(400).json({ error: 'Format de paramètres invalide' });
@@ -23,24 +23,23 @@ async function updateSettings(req, res) {
 
   try {
     await client.query('BEGIN');
+    const etabId = (await client.query('SELECT id FROM etablissement LIMIT 1')).rows[0].id;
 
     for (const [cle, valeur] of Object.entries(parametres)) {
       await client.query(
-        `INSERT INTO parametre_etablissement (cle, valeur, modifie_par, date_modification)
-         VALUES ($1, $2, $3, NOW())
-         ON CONFLICT (cle) DO UPDATE
-         SET valeur = EXCLUDED.valeur,
-             modifie_par = EXCLUDED.modifie_par,
-             date_modification = NOW()`,
-        [cle, valeur, req.user.id]
+        `INSERT INTO parametre_etablissement (etablissement_id, cle, valeur)
+         VALUES ($1, $2, $3)
+         ON CONFLICT (etablissement_id, cle) DO UPDATE
+         SET valeur = EXCLUDED.valeur`,
+        [etabId, cle, valeur]
       );
     }
 
     await client.query('COMMIT');
     res.json({ message: 'Paramètres mis à jour' });
   } catch (err) {
-    console.error(err);
     await client.query('ROLLBACK');
+    console.error(err);
     res.status(500).json({ error: 'Erreur lors de la mise à jour' });
   } finally {
     client.release();
