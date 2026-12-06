@@ -2,7 +2,7 @@ const pool = require('../config/db');
 
 async function getSettings(req, res) {
   try {
-    // On récupère l'ID de l'établissement (on prend le premier car il n'y en a qu'un dans le seed)
+    // On récupère l'ID de l'établissement (le premier dans le seed)
     const etabResult = await pool.query('SELECT id FROM etablissement LIMIT 1');
     
     if (etabResult.rows.length === 0) {
@@ -10,7 +10,7 @@ async function getSettings(req, res) {
     }
     const etabId = etabResult.rows[0].id;
 
-    // On filtre bien par etablissement_id
+    // On filtre par etablissement_id
     const result = await pool.query(
       'SELECT cle, valeur FROM parametre_etablissement WHERE etablissement_id = $1 ORDER BY cle',
       [etabId]
@@ -34,11 +34,9 @@ async function updateSettings(req, res) {
   try {
     await client.query('BEGIN');
     
-    // On récupère l'ID de l'établissement
     const etabResult = await client.query('SELECT id FROM etablissement LIMIT 1');
     const etabId = etabResult.rows[0].id;
 
-    // On insère ou on met à jour les paramètres (clé-valeur)
     for (const [cle, valeur] of Object.entries(parametres)) {
       await client.query(
         `INSERT INTO parametre_etablissement (etablissement_id, cle, valeur)
