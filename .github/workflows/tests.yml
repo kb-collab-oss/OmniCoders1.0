@@ -1,0 +1,96 @@
+name: CI Tests & Build
+
+on:
+  pull_request:
+    branches: [ "develop", "main" ]
+  push:
+    branches: [ "develop", "main" ]
+
+jobs:
+  test-and-build:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: carnet_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      DB_HOST: localhost
+      DB_PORT: 5432
+      DB_USER: postgres
+      DB_PASSWORD: postgres
+      DB_NAME: carnet_test
+      JWT_SECRET: test_secret
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: |
+            backend/package-lock.json
+            tests/package-lock.json
+
+      - name: Installer les dépendances Backend
+        run: cd backend && npm ci
+
+      - name: Lint (Vérifier le code)
+        run: cd backend && npm run lint
+
+      - name: Charger le schéma (init.sql)
+        env:
+          PGPASSWORD: ${{ env.DB_PASSWORD }}
+        run: |
+          psql -h localhost -U postgres -d ${{ env.DB_NAME }} -f database/init.sql
+
+      - name: Charger les données de test (seed.sql)
+        env:
+          PGPASSWORD: ${{ env.DB_PASSWORD }}
+        run: |
+          psql -h localhost -U postgres -d ${{ env.DB_NAME }} -f database/seed.sql
+
+      - name: Installer les dépendances des Tests
+        run: cd tests && npm ci
+
+      - name: Lancer le serveur et les tests
+        run: |
+          cd backend
+          node src/server.js & 
+          APP_PID=$!
+          sleep 5
+          
+          cd ../tests
+          npm test
+          
+          # On n'utilise plus 'docker stop' ici. Le test 503 est géré par les tests Jest.
+          kill $APP_PID
+
+      - name: Build Docker Backend
+        run: docker build -t carnet-backend:test ./backend
+
+      - name: Build Complet (docker compose)
+        run: |
+          echo "DB_USER=postgres" > .env
+          echo "DB_PASSWORD=postgres" >> .env
+          echo "DB_NAME=carnet_scolaire" >> .env
+          echo "JWT_SECRET=test" >> .env
+          echo "DB_HOST_PORT=5433" >> .env
+          docker compose build --no-cache
+          docker compose up -d
+          sleep 15
+          curl -f http://localhost:8080/api/health || exit 1
+          docker compose down
