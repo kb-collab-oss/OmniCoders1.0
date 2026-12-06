@@ -88,6 +88,7 @@ jobs:
           echo "DB_PASSWORD=postgres" >> .env
           echo "DB_NAME=carnet_scolaire" >> .env
           echo "JWT_SECRET=test" >> .env
+          echo "DB_HOST_PORT=5433" >> .env
           docker compose build --no-cache
           docker compose up -d
           sleep 15
