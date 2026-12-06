@@ -6,8 +6,13 @@ function authenticate(req, res, next) {
     return res.status(401).json({ error: 'Token manquant' });
   }
 
+  if (!process.env.JWT_SECRET) {
+    console.error("ERREUR FATALE : JWT_SECRET n'est pas défini.");
+    return res.status(500).json({ error: 'Configuration serveur invalide' });
+  }
+
   try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET || 'secret_dev');
+    const decoded = jwt.verify(token, process.env.JWT_SECRET);
     req.user = decoded;
     next();
   } catch {

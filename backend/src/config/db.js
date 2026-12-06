@@ -7,7 +7,7 @@ const pool = new Pool({
   user: process.env.DB_USER || 'postgres',
   password: process.env.DB_PASSWORD || 'postgres',
   database: process.env.DB_NAME || 'carnet_scolaire',
-  connectionTimeoutMillis: 2000, // <--- Ta sécurité pour le test 503
+  connectionTimeoutMillis: 5000, // <--- Modifié à 5000 ms
 });
 
 pool.on('error', (err) => {
