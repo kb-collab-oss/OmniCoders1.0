@@ -1,17 +1,25 @@
 require('dotenv').config();
 
-const app = require('./app');
-
-// Erreurs non gérées : on les journalise au lieu de les perdre en silence.
-process.on('unhandledRejection', (raison) => {
-  console.error('Promesse rejetée non gérée :', raison);
+// Tes sécurités anti-crash
+process.on('uncaughtException', (err) => {
+  console.error('Uncaught Exception:', err.message);
+});
+process.on('unhandledRejection', (reason, promise) => {
+  console.error('Unhandled Rejection at:', promise, 'reason:', reason);
 });
 
-process.on('uncaughtException', (err) => {
-  console.error('Exception non gérée :', err);
-  // L'état du processus est incertain : on s'arrête, et Docker relance le
-  // conteneur (restart: unless-stopped dans docker-compose.yml).
-  process.exit(1);
+const app = require('./app');
+const pool = require('./config/db');
+
+// Ta route Healthcheck avec le test 503
+app.get('/api/health', async (req, res) => {
+  try {
+    await pool.query('SELECT 1');
+    res.json({ status: 'ok', database: 'connected' });
+  } catch (err) {
+    console.error('Healthcheck DB error:', err.message);
+    res.status(503).json({ status: 'error', database: 'unreachable' });
+  }
 });
 
 const port = process.env.PORT || 4000;

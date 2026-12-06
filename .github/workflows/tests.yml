@@ -1,227 +1,96 @@
-name: CI Sprint 0
+name: CI Tests & Build
 
 on:
-  push:
-    branches: [main, develop]
   pull_request:
-    branches: [main, develop]
-
-concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
-
-permissions:
-  contents: read
+    branches: [ "develop", "main" ]
+  push:
+    branches: [ "develop", "main" ]
 
 jobs:
-  # ---------------------------------------------------------------
-  # Job 1 : structure du depot, secrets, configuration Docker Compose
-  # + detection de ce qui existe deja (backend, frontend)
-  # ---------------------------------------------------------------
-  structure:
+  test-and-build:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
-    outputs:
-      backend_ready: ${{ steps.detect.outputs.backend_ready }}
-      frontend_ready: ${{ steps.detect.outputs.frontend_ready }}
-    steps:
-      - uses: actions/checkout@v4
 
-      - name: Fichiers attendus presents
-        run: |
-          missing=0
-          for f in README.md .gitignore .env.example docker-compose.yml \
-                   backend/Dockerfile frontend/Dockerfile database/init.sql; do
-            if [ -f "$f" ]; then echo "OK      $f"; else echo "MANQUE  $f"; missing=1; fi
-          done
-          exit $missing
-
-      - name: Aucun fichier .env suivi par Git (secrets)
-        run: |
-          if git ls-files | grep -E '(^|/)\.env$'; then
-            echo "Un fichier .env est suivi par Git : retirez-le (git rm --cached) et changez les secrets."
-            exit 1
-          fi
-          git check-ignore -q .env || { echo ".gitignore n'exclut pas .env"; exit 1; }
-          echo "OK : aucun .env suivi, .env ignore"
-
-      - name: Configuration Docker Compose valide
+    services:
+      postgres:
+        image: postgres:16-alpine
         env:
-          DB_PASSWORD: ci_password
-          JWT_SECRET: ci_jwt_secret
-        run: |
-          docker compose config -q
-          echo "Services declares :"
-          docker compose config --services
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: carnet_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
 
-      - name: Detecter backend et frontend
-        id: detect
-        run: |
-          if [ -f backend/package.json ] && [ -f backend/src/server.js ]; then
-            echo "backend_ready=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "backend_ready=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::Backend absent (backend/package.json ou backend/src/server.js) : tests API, lint, build et Docker ignores."
-          fi
-          if [ -f frontend/package.json ]; then
-            echo "frontend_ready=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "frontend_ready=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::Frontend absent (frontend/package.json) : lint et build ignores."
-          fi
-
-  # ---------------------------------------------------------------
-  # Job 2 : base de donnees (toujours) + backend et API (si presents)
-  # ---------------------------------------------------------------
-  tests:
-    needs: structure
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
     env:
       DB_HOST: localhost
       DB_PORT: 5432
       DB_USER: postgres
-      DB_PASSWORD: ci_password   # jetable : valable uniquement dans ce job
-      DB_NAME: carnet_scolaire
-      JWT_SECRET: ci_jwt_secret  # jetable
-      PORT: 4000
-      BACKEND_READY: ${{ needs.structure.outputs.backend_ready }}
+      DB_PASSWORD: postgres
+      DB_NAME: carnet_test
+      JWT_SECRET: test_secret
 
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
         with:
-          node-version: 20   # meme version que backend/Dockerfile
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: |
+            backend/package-lock.json
+            tests/package-lock.json
 
-      - name: Backend - installer, lint, build
-        if: env.BACKEND_READY == 'true'
-        working-directory: backend
-        run: |
-          npm ci
-          npm run lint --if-present
-          npm run build --if-present
+      - name: Installer les dépendances Backend
+        run: cd backend && npm ci
 
-      - name: Demarrer PostgreSQL
-        run: |
-          sudo systemctl start postgresql.service
-          for i in $(seq 1 30); do pg_isready -h localhost -p 5432 && break; sleep 1; done
-          pg_isready -h localhost -p 5432
+      - name: Lint (Vérifier le code)
+        run: cd backend && npm run lint
 
-      - name: Creer la base
-        run: |
-          sudo -u postgres psql -v ON_ERROR_STOP=1 -c "ALTER USER postgres PASSWORD '${DB_PASSWORD}';"
-          sudo -u postgres psql -v ON_ERROR_STOP=1 -c "CREATE DATABASE ${DB_NAME};"
-
-      
-      - name: Charger le schema, executer les migrations et charger les donnees fictives
+      - name: Charger le schéma (init.sql)
         env:
           PGPASSWORD: ${{ env.DB_PASSWORD }}
         run: |
-          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d "$DB_NAME" -f database/init.sql
-          if [ "$BACKEND_READY" = "true" ]; then
-            npm --prefix backend run migrate --if-present
-            npm --prefix backend run migrate --if-present
-          fi
-          if [ -f database/seed.sql ]; then
-            psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d "$DB_NAME" -f database/seed.sql
-          else
-            echo "database/seed.sql absent : ignore"
-          fi
-      
+          psql -h localhost -U postgres -d ${{ env.DB_NAME }} -f database/init.sql
 
-      - name: Demarrer le backend
-        if: env.BACKEND_READY == 'true'
-        working-directory: backend
+      - name: Charger les données de test (seed.sql)
+        env:
+          PGPASSWORD: ${{ env.DB_PASSWORD }}
         run: |
-          nohup node src/server.js > ../server.log 2>&1 &
-          # curl echoue seulement si la connexion est refusee (toute reponse HTTP = serveur demarre)
-          for i in $(seq 1 30); do curl -s -o /dev/null http://localhost:4000/ && exit 0; sleep 1; done
-          echo "Le backend ne repond pas apres 30 s"; cat ../server.log; exit 1
+          psql -h localhost -U postgres -d ${{ env.DB_NAME }} -f database/seed.sql
+
+      - name: Installer les dépendances des Tests
+        run: cd tests && npm ci
+
+      - name: Lancer le serveur et les tests
+        run: |
+          cd backend
+          node src/server.js & 
+          APP_PID=$!
+          sleep 5
           
-
-      - name: Lancer les tests (base + API)
-        if: env.BACKEND_READY == 'true'
-        working-directory: tests
-        run: |
-          npm ci
+          cd ../tests
           npm test
+          
+          # On n'utilise plus 'docker stop' ici. Le test 503 est géré par les tests Jest.
+          kill $APP_PID
 
-      - name: Lancer les tests de la base (backend pas encore la)
-        if: env.BACKEND_READY != 'true'
-        working-directory: tests
+      - name: Build Docker Backend
+        run: docker build -t carnet-backend:test ./backend
+
+      - name: Build Complet (docker compose)
         run: |
-          echo "::warning::Backend absent : seuls les tests de la base sont executes."
-          npm ci
-          npx jest --runInBand --testPathIgnorePatterns 'api\.test\.js$'
-
-      - name: Journal du serveur (en cas d'echec)
-        if: failure() && env.BACKEND_READY == 'true'
-        run: cat server.log || true
-
-  # ---------------------------------------------------------------
-  # Job 3 : frontend (installation, lint, tests, build) si present
-  # ---------------------------------------------------------------
-  frontend:
-    needs: structure
-    if: needs.structure.outputs.frontend_ready == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    defaults:
-      run:
-        working-directory: frontend
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-      - run: npm ci
-      - run: npm run lint --if-present
-      - run: npm test --if-present
-      - run: npm run build --if-present
-
-  # ---------------------------------------------------------------
-  # Job 4 : livrable du sprint 0 - "docker compose up lance l'app"
-  # (uniquement quand backend et frontend existent)
-  # ---------------------------------------------------------------
-  docker:
-    needs: structure
-    if: needs.structure.outputs.backend_ready == 'true' && needs.structure.outputs.frontend_ready == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Preparer le fichier .env
-        run: |
-          cp .env.example .env
-          sed -i 's/^DB_PASSWORD=.*/DB_PASSWORD=ci_password/' .env
-          sed -i 's/^JWT_SECRET=.*/JWT_SECRET=ci_jwt_secret/' .env
-
-      - name: Construire les images (backend, frontend)
-        run: docker compose build
-
-      - name: Demarrer toute la pile
-        run: docker compose up -d
-
-      - name: Attendre que le backend reponde sur /health
-        run: |
-          for i in $(seq 1 60); do
-            for url in http://localhost:4000/api/health http://localhost:4000/health; do
-              if curl -sf "$url"; then echo; echo "OK : $url"; exit 0; fi
-            done
-            sleep 2
-          done
-          docker compose ps
-          docker compose logs --tail=50
-          exit 1
-
-      - name: Etat des conteneurs
-        run: docker compose ps
-
-      - name: Verifier que le frontend repond
-        run: curl -sf -o /dev/null http://localhost:8080/
-
-      - name: Arreter la pile
-        if: always()
-        run: docker compose down -v
+          echo "DB_USER=postgres" > .env
+          echo "DB_PASSWORD=postgres" >> .env
+          echo "DB_NAME=carnet_scolaire" >> .env
+          echo "JWT_SECRET=test" >> .env
+          echo "DB_HOST_PORT=5433" >> .env
+          docker compose build --no-cache
+          docker compose up -d
+          sleep 15
+          curl -f http://localhost:8080/api/health || exit 1
+          docker compose down

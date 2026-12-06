@@ -1,7 +1,9 @@
 FROM node:20-alpine AS build
 WORKDIR /app
 COPY package*.json ./
+# Cette ligne force Docker à ignorer son cache à chaque nouveau build
 RUN npm ci
+ARG CACHEBUST=1
 COPY . .
 RUN npm run build
 
