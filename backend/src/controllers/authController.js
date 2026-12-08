@@ -5,10 +5,9 @@ const jwt = require('jsonwebtoken');
 async function login(req, res) {
   const { email, password } = req.body;
 
-  // Fail-fast : on refuse de démarrer si le secret n'est pas défini
-  if (!process.env.JWT_SECRET) {
-    console.error("ERREUR FATALE : JWT_SECRET n'est pas défini.");
-    process.exit(1);
+  // Validation des champs : évite un plantage de bcrypt.compare(undefined, ...)
+  if (!email || !password) {
+    return res.status(400).json({ error: 'Email et mot de passe requis' });
   }
 
   try {
@@ -36,6 +35,7 @@ async function login(req, res) {
       return res.status(401).json({ error: 'Email ou mot de passe incorrect' });
     }
 
+    // JWT_SECRET est vérifié au démarrage dans server.js
     const token = jwt.sign(
       { id: user.id, role: user.role, email: user.email, nom: user.nom, prenom: user.prenom },
       process.env.JWT_SECRET,
@@ -50,3 +50,4 @@ async function login(req, res) {
 }
 
 module.exports = { login };
+

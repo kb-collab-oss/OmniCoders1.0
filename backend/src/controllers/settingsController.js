@@ -1,16 +1,23 @@
 const pool = require('../config/db');
 
+// Récupère l'ID de l'établissement : d'abord depuis le JWT (req.user),
+// sinon repli sur le premier établissement du seed.
+async function getEtablissementId(req, db) {
+  if (req.user && req.user.etablissement_id) {
+    return req.user.etablissement_id;
+  }
+  const result = await db.query('SELECT id FROM etablissement LIMIT 1');
+  return result.rows.length > 0 ? result.rows[0].id : null;
+}
+
 async function getSettings(req, res) {
   try {
-    // On récupère l'ID de l'établissement (le premier dans le seed)
-    const etabResult = await pool.query('SELECT id FROM etablissement LIMIT 1');
-    
-    if (etabResult.rows.length === 0) {
+    const etabId = await getEtablissementId(req, pool);
+
+    if (!etabId) {
       return res.status(404).json({ error: 'Aucun établissement trouvé' });
     }
-    const etabId = etabResult.rows[0].id;
 
-    // On filtre par etablissement_id
     const result = await pool.query(
       'SELECT cle, valeur FROM parametre_etablissement WHERE etablissement_id = $1 ORDER BY cle',
       [etabId]
@@ -25,7 +32,7 @@ async function getSettings(req, res) {
 async function updateSettings(req, res) {
   const { parametres } = req.body;
 
-  if (!parametres || typeof parametres !== 'object') {
+  if (!parametres || typeof parametres !== 'object' || Array.isArray(parametres)) {
     return res.status(400).json({ error: 'Format de paramètres invalide' });
   }
 
@@ -33,9 +40,13 @@ async function updateSettings(req, res) {
 
   try {
     await client.query('BEGIN');
-    
-    const etabResult = await client.query('SELECT id FROM etablissement LIMIT 1');
-    const etabId = etabResult.rows[0].id;
+
+    const etabId = await getEtablissementId(req, client);
+
+    if (!etabId) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ error: 'Aucun établissement trouvé' });
+    }
 
     for (const [cle, valeur] of Object.entries(parametres)) {
       await client.query(
