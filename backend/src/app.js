@@ -1,14 +1,15 @@
 const express = require('express');
 const cors = require('cors');
-
 const healthRoutes = require('./routes/health');
-
+const authRoutes = require('./routes/auth');
+const adminRequestsRoutes = require('./routes/admin-requests');
+const settingsRoutes = require('./routes/settings');
 const app = express();
-
 app.use(cors());
 app.use(express.json());
-
 app.use('/health', healthRoutes);
 app.use('/api/health', healthRoutes);
-
+app.use('/api/auth', authRoutes);
+app.use('/api/admin-requests', adminRequestsRoutes);
+app.use('/api/settings', settingsRoutes);
 module.exports = app;

@@ -1,29 +1,26 @@
 require('dotenv').config();
 
-// Tes sécurités anti-crash
-process.on('uncaughtException', (err) => {
-  console.error('Uncaught Exception:', err.message);
-});
+// 1. Fail Fast : Vérification du secret JWT
+if (!process.env.JWT_SECRET) {
+  console.error("ERREUR FATALE : JWT_SECRET n'est pas defini.");
+  process.exit(1);
+}
+
+// 2. 🔒 SÉCURITÉ (Review) : Gestion des erreurs globales
 process.on('unhandledRejection', (reason, promise) => {
   console.error('Unhandled Rejection at:', promise, 'reason:', reason);
+  // En production, on pourrait ajouter process.exit(1) pour redémarrer le conteneur
 });
 
+process.on('uncaughtException', (err) => {
+  console.error('Uncaught Exception:', err);
+  // En production, on pourrait ajouter process.exit(1) pour redémarrer le conteneur
+});
+
+// 3. Démarrage du serveur
 const app = require('./app');
-const pool = require('./config/db');
-
-// Ta route Healthcheck avec le test 503
-app.get('/api/health', async (req, res) => {
-  try {
-    await pool.query('SELECT 1');
-    res.json({ status: 'ok', database: 'connected' });
-  } catch (err) {
-    console.error('Healthcheck DB error:', err.message);
-    res.status(503).json({ status: 'error', database: 'unreachable' });
-  }
-});
-
 const port = process.env.PORT || 4000;
 
 app.listen(port, () => {
-  console.log(`Backend démarré sur le port ${port}`);
+  console.log(`Backend demarre sur le port ${port}`);
 });
