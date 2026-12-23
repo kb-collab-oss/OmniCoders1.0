@@ -15,7 +15,7 @@ WHERE code = 'OLIV-01';
 
 -- Comptes : super-admin, administration, enseignant, 3 parents, 1 élève
 INSERT INTO utilisateur (etablissement_id, email, mot_de_passe_hash, role)
-SELECT e.id, v.email, '$2b$10$7Wu.Iio6h2jGtLsqdG7yFehGIiB9ffBPowA6u4T9pV5I/EqOVRT3a', v.role FROM etablissement e,
+SELECT e.id, v.email, '$2b$10$1R94jM8xpQoujKYemtW24eIXoCHq70x2vSAw7xdOHh3.DboSdnrjW', v.role FROM etablissement e,
   (VALUES
     ('super@ecole.test',       'super_admin'),
     ('admin@ecole.test',       'administration'),
