@@ -50,12 +50,17 @@ async function getToken(email) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ email: email, password: PASSWORD }),
   });
-  
-  // 3. CORRECTION REVIEW : Fail Fast. Si le login échoue, le test doit échouer.
-  expect(res.status).toBe(200); 
-  
+
+  if (res.status !== 200) {
+    const body = await res.text();
+    throw new Error(
+      `Login échoué pour ${email} : HTTP ${res.status} — réponse : ${body}\n` +
+      `→ Vérifier que le hash bcrypt dans database/seed.sql correspond à "${PASSWORD}"`
+    );
+  }
+
   const data = await res.json();
-  expect(data.token).toBeTruthy(); // Le token doit exister
+  expect(data.token).toBeTruthy();
   return data.token;
 }
 

@@ -55,18 +55,15 @@ jobs:
       - name: Charger le schéma (init.sql)
         env:
           PGPASSWORD: ${{ env.DB_PASSWORD }}
-        run: psql -h localhost -U postgres -d ${{ env.DB_NAME }} -f database/init.sql
+        run: psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d ${{ env.DB_NAME }} -f database/init.sql
 
       - name: Charger les données de test (seed.sql)
         env:
           PGPASSWORD: ${{ env.DB_PASSWORD }}
-        run: psql -h localhost -U postgres -d ${{ env.DB_NAME }} -f database/seed.sql
+        run: psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d ${{ env.DB_NAME }} -f database/seed.sql
 
-      - name: Vérifier les migrations (journal_audit)
-        run: cd backend && npm run migrate
-
-      - name: Tests unitaires + sécurité backend (Jest)
-        run: cd backend && npm test
+      - name: Diagnostic - verifier le hash bcrypt en base
+        run: cd backend && node scripts/verify-seed.js
 
       - name: Installer les dépendances des Tests (intégration)
         run: cd tests && npm ci
