@@ -68,7 +68,7 @@ jobs:
       - name: Installer les dépendances des Tests (intégration)
         run: cd tests && npm ci
 
-      - name: Lancer le serveur et les tests d’intégration
+      - name: Lancer le serveur et les tests d'intégration
         run: |
           cd backend
           node src/server.js &

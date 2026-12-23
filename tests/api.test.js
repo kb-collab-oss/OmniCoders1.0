@@ -52,10 +52,10 @@ async function getToken(email) {
   });
 
   if (res.status !== 200) {
-    const body = await res.text();
+    const text = await res.text();
     throw new Error(
-      `Login échoué pour ${email} : HTTP ${res.status} — réponse : ${body}\n` +
-      `→ Vérifier que le hash bcrypt dans database/seed.sql correspond à "${PASSWORD}"`
+      `Login echoue pour ${email} : HTTP ${res.status} — body: ${text}\n` +
+      `=> Verifier le hash bcrypt dans database/seed.sql pour "${PASSWORD}"`
     );
   }
 

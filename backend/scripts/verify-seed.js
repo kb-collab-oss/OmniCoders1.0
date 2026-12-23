@@ -1,7 +1,3 @@
-// Vérifie que le hash bcrypt en base pour parent.a@ecole.test correspond à Test1234!
-// Sert de diagnostic en CI : si ça échoue, on sait immédiatement si c'est le seed
-// qui n'a pas été exécuté, ou si le hash stocké est le mauvais.
-
 const bcrypt = require('bcrypt');
 const { Client } = require('pg');
 
@@ -16,37 +12,23 @@ const { Client } = require('pg');
 
   try {
     await client.connect();
-
     const res = await client.query(
       "SELECT email, mot_de_passe_hash, actif FROM utilisateur WHERE email = 'parent.a@ecole.test'"
     );
-
     if (res.rows.length === 0) {
-      console.error('❌ parent.a@ecole.test introuvable en base');
-      console.error('   → le seed.sql n\'a pas été exécuté (ou a échoué)');
-      console.error('   → vérifier le log de l\'étape psql dans la CI');
+      console.error('❌ parent.a@ecole.test introuvable en base (seed pas execute ?)');
       process.exit(1);
     }
-
-    const user = res.rows[0];
-    console.log('Utilisateur trouvé :', user.email);
-    console.log('actif              :', user.actif);
-    console.log('hash               :', user.mot_de_passe_hash);
-    console.log('longueur hash      :', user.mot_de_passe_hash.length);
-
-    const ok = await bcrypt.compare('Test1234!', user.mot_de_passe_hash);
-    console.log('bcrypt.compare(Test1234!, hash) =', ok);
-
-    if (!ok) {
-      console.error('❌ Le hash en base ne correspond pas à Test1234!');
-      console.error('   → vérifier que seed.sql sur GitHub a bien le bon hash');
-      process.exit(1);
-    }
-
-    console.log('✅ Hash OK');
-    process.exit(0);
-  } catch (err) {
-    console.error('Erreur DB :', err.message);
+    const u = res.rows[0];
+    console.log('email     :', u.email);
+    console.log('actif     :', u.actif);
+    console.log('hash      :', u.mot_de_passe_hash);
+    console.log('longueur  :', u.mot_de_passe_hash.length);
+    const ok = await bcrypt.compare('Test1234!', u.mot_de_passe_hash);
+    console.log('bcrypt compare (Test1234!) =', ok);
+    process.exit(ok ? 0 : 1);
+  } catch (e) {
+    console.error('Erreur DB :', e.message);
     process.exit(1);
   } finally {
     await client.end().catch(() => {});
