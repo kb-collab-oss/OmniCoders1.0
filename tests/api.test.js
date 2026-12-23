@@ -59,7 +59,7 @@ async function getToken(email) {
   return data.token;
 }
 
-test.skip("une route protegee sans jeton renvoie 401", async () => {
+test("une route protegee sans jeton renvoie 401", async () => {
   const res = await fetch(`${API}/me/notes`);
   expect(res.status).toBe(401);
 });
@@ -71,7 +71,7 @@ test.skip("une route protegee sans jeton renvoie 401", async () => {
 // Une fois implémentée, retirer le .skip pour valider l'isolation.
 // =====================================================================
 
-test.skip("SÉCURITÉ : Un parent ne peut PAS lire les notes d'un élève qui n'est pas le sien", async () => {
+test("SÉCURITÉ : Un parent ne peut PAS lire les notes d'un élève qui n'est pas le sien", async () => {
   // On s'assure que l'ID a bien été trouvé
   expect(ID_ELEVE_YACINE).not.toBeNull();
 
@@ -88,7 +88,7 @@ test.skip("SÉCURITÉ : Un parent ne peut PAS lire les notes d'un élève qui n'
   expect(res.status).toBe(403); 
 });
 
-test.skip("SÉCURITÉ : Un parent PEUT lire les notes de son propre enfant", async () => {
+test("SÉCURITÉ : Un parent PEUT lire les notes de son propre enfant", async () => {
   expect(ID_ELEVE_YACINE).not.toBeNull();
 
   // 1. On connecte le Parent A (Karim Haddad) - le vrai parent

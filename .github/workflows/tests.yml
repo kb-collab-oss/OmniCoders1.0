@@ -2,9 +2,9 @@ name: CI Tests & Build
 
 on:
   pull_request:
-    branches: [ "develop", "main" ]
+    branches: ["develop", "main"]
   push:
-    branches: [ "develop", "main" ]
+    branches: ["develop", "main"]
 
 jobs:
   test-and-build:
@@ -31,15 +31,16 @@ jobs:
       DB_USER: postgres
       DB_PASSWORD: postgres
       DB_NAME: carnet_test
-      JWT_SECRET: test_secret
+      JWT_SECRET: test_secret_ci_only
+      NODE_ENV: test
 
     steps:
       - uses: actions/checkout@v4
 
-      - name: Setup Node.js
+      - name: Setup Node.js 22
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
           cache: 'npm'
           cache-dependency-path: |
             backend/package-lock.json
@@ -54,29 +55,38 @@ jobs:
       - name: Charger le schéma (init.sql)
         env:
           PGPASSWORD: ${{ env.DB_PASSWORD }}
-        run: |
-          psql -h localhost -U postgres -d ${{ env.DB_NAME }} -f database/init.sql
+        run: psql -h localhost -U postgres -d ${{ env.DB_NAME }} -f database/init.sql
 
       - name: Charger les données de test (seed.sql)
         env:
           PGPASSWORD: ${{ env.DB_PASSWORD }}
-        run: |
-          psql -h localhost -U postgres -d ${{ env.DB_NAME }} -f database/seed.sql
+        run: psql -h localhost -U postgres -d ${{ env.DB_NAME }} -f database/seed.sql
 
-      - name: Installer les dépendances des Tests
+      - name: Vérifier les migrations (journal_audit)
+        run: cd backend && npm run migrate
+
+      - name: Tests unitaires + sécurité backend (Jest)
+        run: cd backend && npm test
+
+      - name: Installer les dépendances des Tests (intégration)
         run: cd tests && npm ci
 
-      - name: Lancer le serveur et les tests
+      - name: Lancer le serveur et les tests d’intégration
         run: |
           cd backend
-          node src/server.js & 
+          node src/server.js &
           APP_PID=$!
-          sleep 5
-          
+
+          for i in $(seq 1 30); do
+            if curl -sf http://localhost:4000/api/health >/dev/null; then
+              break
+            fi
+            sleep 1
+          done
+
           cd ../tests
           npm test
-          
-          # On n'utilise plus 'docker stop' ici. Le test 503 est géré par les tests Jest.
+
           kill $APP_PID
 
       - name: Build Docker Backend
