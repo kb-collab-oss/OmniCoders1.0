@@ -2,8 +2,8 @@ const API = process.env.API_URL || "http://localhost:4000/api";
 const ORIGIN = new URL(API).origin;
 const { Client } = require('pg'); // Pour chercher l'ID par matricule
 
-// 1. CORRECTION REVIEW : Mot de passe avec le "!"
-const PASSWORD = "Test1234!"; 
+// Mot de passe avec le "!"
+const PASSWORD = "Test1234"; 
 const EMAIL_PARENT_A = "parent.a@ecole.test";
 const EMAIL_PARENT_B = "parent.b@ecole.test";
 
@@ -22,7 +22,6 @@ beforeAll(async () => {
   
   try {
     await client.connect();
-    // 2. CORRECTION REVIEW : Chercher l'élève par matricule au lieu d'un ID en dur
     const res = await client.query("SELECT id FROM eleve WHERE matricule = 'M-0001'");
     if (res.rows.length > 0) {
       ID_ELEVE_YACINE = res.rows[0].id;
@@ -51,28 +50,23 @@ async function getToken(email) {
     body: JSON.stringify({ email: email, password: PASSWORD }),
   });
   
-  // 3. CORRECTION REVIEW : Fail Fast. Si le login échoue, le test doit échouer.
   expect(res.status).toBe(200); 
-  
   const data = await res.json();
-  expect(data.token).toBeTruthy(); // Le token doit exister
+  expect(data.token).toBeTruthy(); 
   return data.token;
 }
 
+// Toujours en skip car la route n'est pas dans notre module
 test.skip("une route protegee sans jeton renvoie 401", async () => {
   const res = await fetch(`${API}/me/notes`);
   expect(res.status).toBe(401);
 });
 
 // =====================================================================
-// SÉCURITÉ CRITIQUE 
-// ⚠️ NOTE POUR LA REVIEW : Ces tests restent en .skip car la route 
-// GET /api/parent/eleves/:id/notes n'est pas encore implémentée.
-// Une fois implémentée, retirer le .skip pour valider l'isolation.
+// SÉCURITÉ CRITIQUE (Tests Actifs !)
 // =====================================================================
 
-test.skip("SÉCURITÉ : Un parent ne peut PAS lire les notes d'un élève qui n'est pas le sien", async () => {
-  // On s'assure que l'ID a bien été trouvé
+test("SÉCURITÉ : Un parent ne peut PAS lire les notes d'un élève qui n'est pas le sien", async () => {
   expect(ID_ELEVE_YACINE).not.toBeNull();
 
   // 1. On connecte le Parent B (Nadia Ziani) - l'inconnu
@@ -84,11 +78,11 @@ test.skip("SÉCURITÉ : Un parent ne peut PAS lire les notes d'un élève qui n'
     headers: { "Authorization": `Bearer ${tokenParentB}` },
   });
 
-  // 3. L'API doit refuser l'accès (403 Forbidden)
+  // 3. L'API doit refuser l'accès (403 Forbidden via ton middleware)
   expect(res.status).toBe(403); 
 });
 
-test.skip("SÉCURITÉ : Un parent PEUT lire les notes de son propre enfant", async () => {
+test("SÉCURITÉ : Un parent PEUT lire les notes de son propre enfant", async () => {
   expect(ID_ELEVE_YACINE).not.toBeNull();
 
   // 1. On connecte le Parent A (Karim Haddad) - le vrai parent
