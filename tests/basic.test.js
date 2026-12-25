@@ -2,7 +2,7 @@ const fs = require("fs");
 const path = require("path");
 const { Pool } = require("pg");
 
-// Memes variables que docker-compose.yml / .env.example
+ 
 const pool = new Pool({
   host: process.env.DB_HOST || "localhost",
   port: Number(process.env.DB_PORT || 5432),
@@ -13,7 +13,7 @@ const pool = new Pool({
 
 afterAll(() => pool.end());
 
-// Execute du SQL dans une transaction TOUJOURS annulee : rien ne reste en base.
+ 
 async function inRollback(fn) {
   const client = await pool.connect();
   try {
@@ -25,9 +25,9 @@ async function inRollback(fn) {
   }
 }
 
-// =====================================================================
-// Connexion + schema (database/init.sql)
-// =====================================================================
+ 
+ 
+ 
 
 test("la base repond", async () => {
   const res = await pool.query("SELECT 1 AS ok");
@@ -62,7 +62,7 @@ test("la base refuse un role inconnu (CHECK sur utilisateur.role)", async () => 
       return e.code;
     }
   });
-  expect(code).toBe("23514"); // violation de contrainte CHECK
+  expect(code).toBe("23514");  
 });
 
 test("la base refuse deux comptes avec le meme email", async () => {
@@ -79,14 +79,14 @@ test("la base refuse deux comptes avec le meme email", async () => {
       return e.code;
     }
   });
-  expect(code).toBe("23505"); // violation d'unicite
+  expect(code).toBe("23505");  
 });
 
-// =====================================================================
-// Lien parent-eleve (relation n-n, table parent_eleve)
-// =====================================================================
+ 
+ 
+ 
 
-// Cree un etablissement et des fonctions pour ajouter parents, eleves et liens
+ 
 async function preparer(c, codeEtab) {
   const etab = (
     await c.query("INSERT INTO etablissement (nom, code, annee_active) VALUES ('T', $1, '2026-2027') RETURNING id", [codeEtab])
@@ -122,7 +122,7 @@ test("parent_eleve : un parent inexistant est refuse (cle etrangere)", async () 
       return e.code;
     }
   });
-  expect(code).toBe("23503"); // violation de cle etrangere
+  expect(code).toBe("23503");  
 });
 
 test("parent_eleve : un parent peut avoir plusieurs enfants et un enfant plusieurs parents", async () => {
@@ -155,7 +155,7 @@ test("parent_eleve : le meme lien ne peut pas etre cree deux fois", async () => 
       return e.code;
     }
   });
-  expect(code).toBe("23505"); // violation d'unicite
+  expect(code).toBe("23505");  
 });
 
 test("parent_eleve : droit_acces, droit_justification, droit_signature et droit_messages valent true par defaut", async () => {
@@ -186,16 +186,16 @@ test("parent_eleve : supprimer un eleve supprime ses liens avec les parents (ON 
   expect(count).toBe(0);
 });
 
-// =====================================================================
-// Securite des mots de passe dans le seed
-// =====================================================================
+ 
+ 
+ 
 
 test("aucun mot de passe en clair dans le seed (hash bcrypt ou argon2)", async () => {
   const seedPath = path.resolve(__dirname, "../database/seed.sql");
   if (!fs.existsSync(seedPath)) return;
 
   const res = await pool.query("SELECT mot_de_passe_hash FROM utilisateur");
-  // Le seed contient des comptes de recette : il doit y en avoir au moins un
+   
   expect(res.rows.length).toBeGreaterThan(0);
 
   for (const row of res.rows) {

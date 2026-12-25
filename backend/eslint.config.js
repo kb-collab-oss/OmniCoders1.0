@@ -19,7 +19,7 @@ module.exports = [
     },
   },
   {
-    // Fonctions globales de Jest, utilisées dans les fichiers de tests
+  
     files: ['tests/**/*.js'],
     languageOptions: {
       globals: {

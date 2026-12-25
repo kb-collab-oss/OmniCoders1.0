@@ -2,7 +2,7 @@ const pool = require('../config/db');
 
 async function getSettings(req, res) {
   try {
-    // 🔒 SÉCURITÉ (Review) : Utilisation stricte du token, plus de repli
+     
     const etabId = req.user.etablissement_id;
 
     if (!etabId) {
@@ -27,7 +27,7 @@ async function updateSettings(req, res) {
     return res.status(400).json({ error: 'Format de paramètres invalide' });
   }
 
-  // 🔒 SÉCURITÉ (Review) : On récupère l'ID avant la transaction
+   
   const etabId = req.user.etablissement_id;
   if (!etabId) {
     return res.status(403).json({ error: 'Accès non autorisé : établissement manquant dans le jeton' });

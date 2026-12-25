@@ -1,8 +1,4 @@
--- =====================================================================
--- Données FICTIVES de recette (aucune donnée réelle).
--- Mot de passe de tous les comptes : Test1234!
--- Exécuté par Docker après init.sql.
--- =====================================================================
+
 BEGIN;
 
 INSERT INTO etablissement (nom, code, adresse, annee_active)
@@ -13,7 +9,7 @@ SELECT id, v.cle, v.valeur FROM etablissement,
   (VALUES ('nom_etablissement', 'Collège Les Oliviers'), ('devise', 'DZD'), ('annee_scolaire', '2026-2027')) AS v(cle, valeur)
 WHERE code = 'OLIV-01';
 
--- Comptes : super-admin, administration, enseignant, 3 parents, 1 élève
+ 
 INSERT INTO utilisateur (etablissement_id, email, mot_de_passe_hash, role)
 SELECT e.id, v.email, '$2b$10$V7AGArxl/nC/VgOVQv3DeeI39vnKcfNKvpIZJW/5H9KO9utte4XNy', v.role FROM etablissement e,
   (VALUES
@@ -52,12 +48,12 @@ INSERT INTO classe (etablissement_id, nom, niveau, annee_scolaire, enseignant_pr
 SELECT e.id, v.nom, '3ème', '2026-2027', (SELECT id FROM enseignant LIMIT 1)
 FROM etablissement e, (VALUES ('3ème A'), ('3ème B')) AS v(nom) WHERE e.code = 'OLIV-01';
 
--- L'enseignant n'est affecté qu'à la 3ème A (la 3ème B sert aux tests de droits)
+ 
 INSERT INTO affectation (enseignant_id, classe_id, matiere_id, annee_scolaire)
 SELECT (SELECT id FROM enseignant LIMIT 1), c.id, (SELECT id FROM matiere LIMIT 1), '2026-2027'
 FROM classe c WHERE c.nom = '3ème A';
 
--- Élèves : deux en 3ème A (dont celui qui a un compte), un en 3ème B
+ 
 INSERT INTO eleve (etablissement_id, utilisateur_id, classe_id, nom, prenom, date_naissance, matricule)
 SELECT e.id, (SELECT id FROM utilisateur WHERE email = v.email), (SELECT id FROM classe WHERE nom = v.classe),
        v.nom, v.prenom, v.naissance::date, v.matricule
@@ -68,7 +64,7 @@ FROM etablissement e, (VALUES
   ) AS v(email, classe, nom, prenom, naissance, matricule)
 WHERE e.code = 'OLIV-01';
 
--- Liens parent-élève (n-n) : Yacine a un parent, Lina en a deux, Omar a le parent B
+ 
 INSERT INTO parent_eleve (parent_id, eleve_id, lien_parente)
 SELECT (SELECT p.id FROM parent p JOIN utilisateur u ON u.id = p.utilisateur_id WHERE u.email = v.email),
        (SELECT id FROM eleve WHERE matricule = v.matricule), v.lien
@@ -79,14 +75,14 @@ FROM (VALUES
     ('parent.b@ecole.test', 'M-0003', 'mère')
   ) AS v(email, matricule, lien);
 
--- Notes publiées du trimestre 1
+ 
 INSERT INTO note (eleve_id, matiere_id, enseignant_id, periode_id, intitule, valeur, bareme, date_evaluation, publiee)
 SELECT el.id, (SELECT id FROM matiere LIMIT 1), (SELECT id FROM enseignant LIMIT 1),
        (SELECT id FROM periode WHERE nom = 'Trimestre 1'), 'Contrôle 1', v.valeur, 20, '2026-10-12', TRUE
 FROM (VALUES ('M-0001', 14.50), ('M-0002', 16.00), ('M-0003', 11.25)) AS v(matricule, valeur)
 JOIN eleve el ON el.matricule = v.matricule;
 
--- Absences : une justifiée par un parent, un retard non justifié
+ 
 INSERT INTO absence (eleve_id, enseignant_id, date_absence, type, statut_justification,
                      parent_justif_id, date_justification, motif_justification)
 SELECT (SELECT id FROM eleve WHERE matricule = 'M-0001'), (SELECT id FROM enseignant LIMIT 1),

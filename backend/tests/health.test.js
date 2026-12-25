@@ -1,6 +1,6 @@
 const request = require('supertest');
 
-// On remplace la vraie base par une fausse : le test fonctionne sans PostgreSQL.
+ 
 jest.mock('../src/config/db', () => ({ query: jest.fn() }));
 
 const db = require('../src/config/db');
