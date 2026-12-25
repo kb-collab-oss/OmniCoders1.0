@@ -129,7 +129,8 @@ CREATE TABLE demande_compte (
   statut            TEXT NOT NULL DEFAULT 'en_attente' CHECK (statut IN ('en_attente','approuvee','refusee')),
   cree_le           TIMESTAMPTZ NOT NULL DEFAULT now(),
   traite_par        INT REFERENCES utilisateur(id),
-  traite_le         TIMESTAMPTZ
+  traite_le         TIMESTAMPTZ,
+  motif_refus       TEXT
 );
 
 CREATE TABLE parametre_etablissement (
