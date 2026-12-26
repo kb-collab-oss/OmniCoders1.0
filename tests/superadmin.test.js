@@ -3,6 +3,8 @@ const { Client } = require('pg');
 const PASSWORD = "Test1234";
 const SUPER = "super@ecole.test";
 const PARENT_A = "parent.a@ecole.test";
+const speakeasy = require('speakeasy');
+const SUPER_TOTP_SECRET = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP';
 
 let db;
 
@@ -42,11 +44,33 @@ async function getToken(email) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email, password: PASSWORD }),
   });
+
   if (res.status !== 200) {
     const text = await res.text();
     throw new Error(`Login echoue pour ${email} : HTTP ${res.status} - body: ${text}`);
   }
-  return (await res.json()).token;
+
+  const data = await res.json();
+
+  // Si 2FA requise, utiliser le secret fixe
+  if (data.requires2FA) {
+    const code = speakeasy.totp({
+      secret: SUPER_TOTP_SECRET,
+      encoding: 'base32',
+    });
+    const vRes = await fetch(`${API}/auth/2fa/verify`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ tempToken: data.tempToken, code }),
+    });
+    const vData = await vRes.json();
+    if (!vData.token) {
+      throw new Error(`2FA verify failed: ${JSON.stringify(vData)}`);
+    }
+    return vData.token;
+  }
+
+  return data.token;
 }
 
 async function creerDemande(suffix) {

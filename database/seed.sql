@@ -97,4 +97,11 @@ SELECT (SELECT id FROM eleve WHERE matricule = 'M-0001'), (SELECT id FROM enseig
 INSERT INTO absence (eleve_id, enseignant_id, date_absence, type, statut_justification)
 SELECT (SELECT id FROM eleve WHERE matricule = 'M-0003'), (SELECT id FROM enseignant LIMIT 1), '2026-10-07', 'retard', 'non_justifiee';
 
+-- Super-admin : 2FA activée avec un secret fixe pour les tests/démo
+-- Secret base32 valide (32 chars) : à documenter pour la démo Google Authenticator
+UPDATE utilisateur
+SET double_auth = TRUE,
+    totp_secret = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP'
+WHERE email = 'super@ecole.test';
+
 COMMIT;

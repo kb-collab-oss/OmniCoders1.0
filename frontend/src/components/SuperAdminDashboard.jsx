@@ -4,7 +4,7 @@ import {
   FaSignOutAlt, FaCheck, FaTimes, FaUserShield,
   FaClipboardList, FaSave, FaSearch, FaSpinner,
   FaEnvelope, FaCalendarAlt, FaInbox, FaClock,
-  FaCheckCircle, FaTimesCircle, FaInfoCircle, FaSchool
+  FaCheckCircle, FaTimesCircle, FaInfoCircle, FaSchool, FaListAlt
 } from 'react-icons/fa';
 import toast from 'react-hot-toast';
 import api from '../api';
@@ -18,6 +18,7 @@ export default function SuperAdminDashboard({ onLogout }) {
   const [statusFilter, setStatusFilter] = useState('all');
   const [rejectModal, setRejectModal] = useState({ open: false, id: null, motif: '' });
   const [detailModal, setDetailModal] = useState({ open: false, req: null });
+  const [auditLogs, setAuditLogs] = useState([]);
 
   // Infos utilisateur (localStorage)
   const email = localStorage.getItem('email') || 'super@ecole.test';
@@ -84,6 +85,15 @@ export default function SuperAdminDashboard({ onLogout }) {
     }
   }
 
+  async function loadAudit() {
+  try {
+    const res = await api.get('/audit-logs?limit=100');
+    setAuditLogs(res.data.logs || []);
+  } catch (err) {
+    toast.error("Erreur chargement journal");
+  }
+}
+
   // ---- Stats ----
   const pending  = requests.filter((r) => r.statut === 'en_attente').length;
   const approved = requests.filter((r) => r.statut === 'approuvee').length;
@@ -133,6 +143,7 @@ export default function SuperAdminDashboard({ onLogout }) {
           <NavItem icon={<FaTachometerAlt />} label="Tableau de bord" active={activeTab === 'dashboard'} onClick={() => setActiveTab('dashboard')} />
           <NavItem icon={<FaUsers />} label="Demandes" active={activeTab === 'requests'} onClick={() => goRequests('all')} badge={pending > 0 ? pending : null} />
           <NavItem icon={<FaCog />} label="Paramétrage" active={activeTab === 'settings'} onClick={goSettings} />
+          <NavItem icon={<FaListAlt />} label="Journal" active={activeTab === 'audit'} onClick={() => { setActiveTab('audit'); loadAudit(); }} />
         </nav>
 
         <div style={{ padding: '20px', borderTop: '1px solid var(--border-color)' }}>
@@ -323,6 +334,55 @@ export default function SuperAdminDashboard({ onLogout }) {
               </form>
             </div>
           )}
+
+          {activeTab === 'audit' && (
+  <div className="card">
+    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '16px' }}>
+      <h3 style={{ fontSize: '18px', color: 'var(--primary)' }}>Journal d'audit</h3>
+      <button onClick={loadAudit} className="btn btn-outline">Actualiser</button>
+    </div>
+    {auditLogs.length === 0 ? (
+      <EmptyState icon={<FaInbox size={40} />} title="Aucune entrée" subtitle="Le journal est vide pour cet établissement." />
+    ) : (
+      <div style={{ overflowX: 'auto' }}>
+        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
+          <thead>
+            <tr style={{ borderBottom: '2px solid var(--border-color)', textAlign: 'left' }}>
+              <th style={{ padding: '8px' }}>Date</th>
+              <th style={{ padding: '8px' }}>Rôle</th>
+              <th style={{ padding: '8px' }}>Action</th>
+              <th style={{ padding: '8px' }}>Ressource</th>
+              <th style={{ padding: '8px' }}>Code</th>
+              <th style={{ padding: '8px' }}>Décision</th>
+              <th style={{ padding: '8px' }}>IP</th>
+            </tr>
+          </thead>
+          <tbody>
+            {auditLogs.map((log) => (
+              <tr key={log.id} style={{ borderBottom: '1px solid var(--border-color)' }}>
+                <td style={{ padding: '8px', whiteSpace: 'nowrap' }}>{formatDate(log.cree_le)}</td>
+                <td style={{ padding: '8px' }}>{log.role}</td>
+                <td style={{ padding: '8px', fontWeight: 500 }}>{log.action}</td>
+                <td style={{ padding: '8px' }}>{log.ressource}{log.ressource_id ? ` #${log.ressource_id}` : ''}</td>
+                <td style={{ padding: '8px' }}>{log.code_statut}</td>
+                <td style={{ padding: '8px' }}>
+                  <span style={{
+                    padding: '2px 8px', borderRadius: '10px', fontSize: '11px',
+                    backgroundColor: log.decision === 'autorise' ? '#d1fae5' : '#fee2e2',
+                    color: log.decision === 'autorise' ? '#065f46' : '#991b1b',
+                  }}>
+                    {log.decision.toUpperCase()}
+                  </span>
+                </td>
+                <td style={{ padding: '8px', fontSize: '11px', color: 'var(--text-muted)' }}>{log.ip || '—'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    )}
+  </div>
+)}
         </div>
       </main>
 

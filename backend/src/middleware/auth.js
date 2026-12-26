@@ -30,7 +30,14 @@ function requireSuperAdmin(req, res, next) {
   if (!req.user || req.user.role !== 'super_admin') {
     return res.status(403).json({ error: 'Accès réservé au super-administrateur' });
   }
-  next();
+  // TS-12 : 2FA obligatoire pour actions d'administration
+  if (req.user.twoFactorVerified !== true) {
+    return res.status(403).json({
+      error: '2FA obligatoire pour les actions d\'administration',
+      code: '2FA_REQUIRED',
+    });
+  }
+  return next();
 }
 
 module.exports = { authenticate, requireSuperAdmin };
