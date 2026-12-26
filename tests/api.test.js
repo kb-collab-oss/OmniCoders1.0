@@ -3,7 +3,7 @@ const ORIGIN = new URL(API).origin;
 const { Client } = require('pg'); // Pour chercher l'ID par matricule
 
 // 1. CORRECTION REVIEW : Mot de passe avec le "!"
-const PASSWORD = "Test1234!"; 
+const PASSWORD = "Test1234"; 
 const EMAIL_PARENT_A = "parent.a@ecole.test";
 const EMAIL_PARENT_B = "parent.b@ecole.test";
 
@@ -50,16 +50,21 @@ async function getToken(email) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ email: email, password: PASSWORD }),
   });
-  
-  // 3. CORRECTION REVIEW : Fail Fast. Si le login échoue, le test doit échouer.
-  expect(res.status).toBe(200); 
-  
+
+  if (res.status !== 200) {
+    const text = await res.text();
+    throw new Error(
+      `Login echoue pour ${email} : HTTP ${res.status} — body: ${text}\n` +
+      `=> Verifier le hash bcrypt dans database/seed.sql pour "${PASSWORD}"`
+    );
+  }
+
   const data = await res.json();
-  expect(data.token).toBeTruthy(); // Le token doit exister
+  expect(data.token).toBeTruthy();
   return data.token;
 }
 
-test.skip("une route protegee sans jeton renvoie 401", async () => {
+test("une route protegee sans jeton renvoie 401", async () => {
   const res = await fetch(`${API}/me/notes`);
   expect(res.status).toBe(401);
 });
@@ -71,7 +76,7 @@ test.skip("une route protegee sans jeton renvoie 401", async () => {
 // Une fois implémentée, retirer le .skip pour valider l'isolation.
 // =====================================================================
 
-test.skip("SÉCURITÉ : Un parent ne peut PAS lire les notes d'un élève qui n'est pas le sien", async () => {
+test("SÉCURITÉ : Un parent ne peut PAS lire les notes d'un élève qui n'est pas le sien", async () => {
   // On s'assure que l'ID a bien été trouvé
   expect(ID_ELEVE_YACINE).not.toBeNull();
 
@@ -88,7 +93,7 @@ test.skip("SÉCURITÉ : Un parent ne peut PAS lire les notes d'un élève qui n'
   expect(res.status).toBe(403); 
 });
 
-test.skip("SÉCURITÉ : Un parent PEUT lire les notes de son propre enfant", async () => {
+test("SÉCURITÉ : Un parent PEUT lire les notes de son propre enfant", async () => {
   expect(ID_ELEVE_YACINE).not.toBeNull();
 
   // 1. On connecte le Parent A (Karim Haddad) - le vrai parent
