@@ -3,7 +3,7 @@ import { FaGraduationCap, FaLock, FaEnvelope } from 'react-icons/fa';
 import toast from 'react-hot-toast';
 import api from '../api';
 
-export default function Login({ onLogin }) {
+export default function Login({ onLogin, onGoToRequest }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -18,6 +18,10 @@ export default function Login({ onLogin }) {
       // On stocke les infos
       localStorage.setItem('token', res.data.token);
       localStorage.setItem('role', res.data.role);
+      localStorage.setItem('email', res.data.email || '');
+      localStorage.setItem('nom', res.data.nom || '');
+      localStorage.setItem('prenom', res.data.prenom || '');
+      localStorage.setItem('etablissement_id', res.data.etablissement_id || '');
       
       // Notification de succès
       toast.success('Connexion réussie ! Bienvenue.');
@@ -80,6 +84,12 @@ export default function Login({ onLogin }) {
           <button type="submit" className="btn btn-primary" disabled={isLoading} style={{ marginTop: '8px', padding: '12px', fontSize: '15px', justifyContent: 'center', opacity: isLoading ? 0.7 : 1 }}>
             {isLoading ? 'Connexion en cours...' : 'Se connecter'}
           </button>
+          <p style={{ textAlign: 'center', fontSize: '13px', color: 'var(--text-muted)', marginTop: '16px' }}>
+  Pas encore de compte ?{' '}
+  <button type="button" onClick={() => onGoToRequest?.()} style={{ background: 'none', border: 'none', color: 'var(--primary)', fontWeight: '600', cursor: 'pointer' }}>
+    Demander un compte
+  </button>
+</p>
         </form>
       </div>
     </div>
