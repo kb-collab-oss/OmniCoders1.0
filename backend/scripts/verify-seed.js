@@ -24,8 +24,8 @@ const { Client } = require('pg');
     console.log('actif     :', u.actif);
     console.log('hash      :', u.mot_de_passe_hash);
     console.log('longueur  :', u.mot_de_passe_hash.length);
-    const ok = await bcrypt.compare('Test1234!', u.mot_de_passe_hash);
-    console.log('bcrypt compare (Test1234!) =', ok);
+    const ok = await bcrypt.compare('Test1234', u.mot_de_passe_hash);
+    console.log('bcrypt compare (Test1234) =', ok);
     process.exit(ok ? 0 : 1);
   } catch (e) {
     console.error('Erreur DB :', e.message);
