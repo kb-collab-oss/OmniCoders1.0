@@ -4,7 +4,6 @@ const healthRoutes = require('./routes/health');
 const authRoutes = require('./routes/auth');
 const adminRequestsRoutes = require('./routes/admin-requests');
 const settingsRoutes = require('./routes/settings');
-const parentRoutes = require('./routes/parent');
 const meRoutes = require('./routes/me');
 const { errorHandler } = require('./middleware/error');
 
@@ -17,7 +16,6 @@ app.use('/api/health', healthRoutes);
 app.use('/api/auth', authRoutes);
 app.use('/api/admin-requests', adminRequestsRoutes);
 app.use('/api/settings', settingsRoutes);
-app.use('/api/parent', parentRoutes);
 app.use('/api/me', meRoutes);
 
 app.use((req, res) => {

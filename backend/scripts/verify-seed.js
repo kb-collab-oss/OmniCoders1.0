@@ -22,7 +22,7 @@ const { Client } = require('pg');
     const u = res.rows[0];
     console.log('email     :', u.email);
     console.log('actif     :', u.actif);
-    console.log('hash      :', u.mot_de_passe_hash);
+    console.log('hash      :', u.mot_de_passe_hash.substring(0, 7) + '...' + u.mot_de_passe_hash.slice(-4));
     console.log('longueur  :', u.mot_de_passe_hash.length);
     const ok = await bcrypt.compare('Test1234', u.mot_de_passe_hash);
     console.log('bcrypt compare (Test1234) =', ok);
