@@ -1,6 +1,6 @@
 const API = process.env.API_URL || "http://localhost:4000/api";
 const { Client } = require('pg');
-const PASSWORD = "Test1234!";
+const PASSWORD = "Test1234";
 const SUPER = "super@ecole.test";
 const PARENT_A = "parent.a@ecole.test";
 
