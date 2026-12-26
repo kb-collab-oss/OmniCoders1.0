@@ -3,7 +3,7 @@ const ORIGIN = new URL(API).origin;
 const { Client } = require('pg'); // Pour chercher l'ID par matricule
 
 // 1. CORRECTION REVIEW : Mot de passe avec le "!"
-const PASSWORD = "Test1234!"; 
+const PASSWORD = "Test1234"; 
 const EMAIL_PARENT_A = "parent.a@ecole.test";
 const EMAIL_PARENT_B = "parent.b@ecole.test";
 
