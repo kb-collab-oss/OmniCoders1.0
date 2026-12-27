@@ -14,9 +14,9 @@ function decisionFromStatus(code) {
 async function persistAudit(req, statusCode, action, ressource, resourceId, details) {
   const entry = {
     utilisateur_id: req.user?.id ?? null,
+    etablissement_id: req.user?.etablissement_id ?? null,   // ← NOUVEAU
     role: req.user?.role ?? 'anonyme',
-    action,
-    ressource,
+    action, ressource,
     ressource_id: resourceId != null ? String(resourceId) : null,
     methode: req.method,
     chemin: req.originalUrl,
@@ -30,20 +30,19 @@ async function persistAudit(req, statusCode, action, ressource, resourceId, deta
   try {
     await db.query(
       `INSERT INTO journal_audit
-         (utilisateur_id, role, action, ressource, ressource_id, methode, chemin,
-          code_statut, decision, ip, user_agent, details)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+         (utilisateur_id, etablissement_id, role, action, ressource, ressource_id,
+          methode, chemin, code_statut, decision, ip, user_agent, details)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
       [
-        entry.utilisateur_id, entry.role, entry.action, entry.ressource,
-        entry.ressource_id, entry.methode, entry.chemin, entry.code_statut,
-        entry.decision, entry.ip, entry.user_agent, JSON.stringify(entry.details),
+        entry.utilisateur_id, entry.etablissement_id, entry.role, entry.action,
+        entry.ressource, entry.ressource_id, entry.methode, entry.chemin,
+        entry.code_statut, entry.decision, entry.ip, entry.user_agent,
+        JSON.stringify(entry.details),
       ]
     );
   } catch (err) {
-    // Ne jamais casser la requête principale à cause de l'audit
     logger.error('audit_write_failed', { error: err.message });
   }
-
   logger.info('AUDIT', entry);
 }
 

@@ -30,6 +30,9 @@ services:
       DB_PASSWORD: ${DB_PASSWORD}
       DB_NAME: ${DB_NAME:-carnet_scolaire}
       JWT_SECRET: ${JWT_SECRET}
+      NODE_ENV: ${NODE_ENV:-production}
+      DISABLE_RATE_LIMIT: ${DISABLE_RATE_LIMIT:-false}
+      ENABLE_TEST_ENDPOINTS: ${ENABLE_TEST_ENDPOINTS:-false}
     depends_on:
       db:
         condition: service_healthy
