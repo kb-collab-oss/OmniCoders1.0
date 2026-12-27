@@ -35,6 +35,10 @@ async function verify2FA(req, res) {
     if (rows.length === 0) return res.status(401).json({ error: 'Utilisateur introuvable' });
     const user = rows[0];
 
+    if (!user.totp_secret) {
+      return res.status(401).json({ error: '2FA non configurée pour ce compte' });
+    }
+
     const verified = speakeasy.totp.verify({
       secret: user.totp_secret,
       encoding: 'base32',
@@ -72,6 +76,23 @@ async function setup2FA(req, res) {
   }
 
   try {
+    // Vérifier l'état actuel de la 2FA
+    const { rows } = await pool.query(
+      'SELECT double_auth FROM utilisateur WHERE id = $1',
+      [req.user.id]
+    );
+    if (rows.length === 0) {
+      return res.status(404).json({ error: 'Utilisateur introuvable' });
+    }
+
+    // 🔒 Bloque la réinitialisation si 2FA déjà activée
+    // ET que la session courante n'a pas vérifié le code
+    if (rows[0].double_auth === true && req.user.twoFactorVerified !== true) {
+      return res.status(403).json({
+        error: 'Réinitialisation 2FA interdite : vérifiez d\'abord votre code 2FA actuel',
+      });
+    }
+
     const secret = speakeasy.generateSecret({
       name: `EduConnect (${req.user.email})`,
       issuer: 'EduConnect',
