@@ -48,19 +48,20 @@ export default function SuperAdminDashboard({ onLogout }) {
     }
   }
 
-  async function approve(id) {
-    try {
-      const res = await api.put(`/admin-requests/${id}/approve`);
-      toast.success(
-        `Approuvé ✅ Mot de passe temporaire : ${res.data.mot_de_passe_temporaire}`,
-        { duration: 8000 }
-      );
-      setDetailModal({ open: false, req: null });
-      loadData();
-    } catch (err) {
-      toast.error(err.response?.data?.error || 'Erreur lors de l\'approbation');
-    }
+async function approve(id) {
+  try {
+    const res = await api.put(`/admin-requests/${id}/approve`);
+    const temp = res.data.mot_de_passe_temporaire;
+    const msg = temp
+      ? `Approuvé ✅ Mot de passe temporaire : ${temp}`
+      : `Approuvé ✅ L'utilisateur peut se connecter avec son mot de passe choisi.`;
+    toast.success(msg, { duration: 8000 });
+    setDetailModal({ open: false, req: null });
+    loadData();
+  } catch (err) {
+    toast.error(err.response?.data?.error || 'Erreur lors de l\'approbation');
   }
+}
 
   async function handleReject() {
     if (!rejectModal.motif.trim()) return toast.error("Veuillez saisir un motif");
