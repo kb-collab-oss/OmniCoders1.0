@@ -1,16 +1,41 @@
-// Contrôleur des demandes de compte.
-//   - createRequest  : route publique (POST /api/requests)
-//   - getRequests / approveRequest / rejectRequest : super_admin uniquement
 const pool = require('../config/db');
 const bcrypt = require('bcrypt');
 const crypto = require('crypto');
+const logger = require('../config/logger');
 
 const ROLES_DEMANDE = ['eleve', 'parent', 'enseignant', 'administration'];
 const STATUTS_VALIDES = ['en_attente', 'approuvee', 'refusee'];
 
-// ---------- Public ----------
+function validatePassword(pwd) {
+  if (typeof pwd !== 'string') return false;
+  if (pwd.length < 8 || pwd.length > 128) return false;
+  if (!/[a-zA-Z]/.test(pwd)) return false;
+  if (!/[0-9]/.test(pwd)) return false;
+  return true;
+}
+
+function isValidDate(str) {
+  if (typeof str !== 'string') return false;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(str)) return false;
+  const d = new Date(`${str}T00:00:00Z`);
+  if (Number.isNaN(d.getTime())) return false;
+  return d.toISOString().slice(0, 10) === str;
+}
+
+// ---------- Route publique ----------
 async function createRequest(req, res) {
-  const { etablissement_code, nom, prenom, email, role_demande } = req.body;
+  const {
+    etablissement_code,
+    nom,
+    prenom,
+    email,
+    role_demande,
+    date_naissance,
+    telephone,
+    specialites,
+    photo_url,
+    password,
+  } = req.body || {};
 
   if (!etablissement_code || !nom || !prenom || !email || !role_demande) {
     return res.status(400).json({
@@ -22,6 +47,33 @@ async function createRequest(req, res) {
   }
   if (typeof email !== 'string' || !email.includes('@')) {
     return res.status(400).json({ error: 'Email invalide' });
+  }
+
+  // Validation des champs optionnels enseignant
+  if (date_naissance !== undefined && date_naissance !== null && date_naissance !== '') {
+    if (!isValidDate(date_naissance)) {
+      return res.status(400).json({ error: 'Date de naissance invalide (YYYY-MM-DD)' });
+    }
+  }
+  if (telephone !== undefined && telephone !== null && typeof telephone !== 'string') {
+    return res.status(400).json({ error: 'Téléphone invalide' });
+  }
+  if (specialites !== undefined && specialites !== null && typeof specialites !== 'string') {
+    return res.status(400).json({ error: 'Spécialités invalides' });
+  }
+  if (photo_url !== undefined && photo_url !== null && typeof photo_url !== 'string') {
+    return res.status(400).json({ error: 'URL photo invalide' });
+  }
+
+  // Mot de passe optionnel (si fourni, validé et hashé)
+  let motDePasseHash = null;
+  if (password !== undefined && password !== null && password !== '') {
+    if (!validatePassword(password)) {
+      return res.status(400).json({
+        error: 'Mot de passe invalide (8+ caractères, 1 lettre, 1 chiffre)',
+      });
+    }
+    motDePasseHash = await bcrypt.hash(password, 10);
   }
 
   try {
@@ -51,10 +103,24 @@ async function createRequest(req, res) {
     }
 
     const result = await pool.query(
-      `INSERT INTO demande_compte (etablissement_id, nom, prenom, email, role_demande)
-       VALUES ($1, $2, $3, $4, $5)
+      `INSERT INTO demande_compte (
+         etablissement_id, nom, prenom, email, role_demande,
+         date_naissance, telephone, specialites, photo_url, mot_de_passe_hash
+       )
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
        RETURNING id, nom, prenom, email, role_demande, statut, cree_le`,
-      [etabId, nom, prenom, email, role_demande]
+      [
+        etabId,
+        nom,
+        prenom,
+        email,
+        role_demande,
+        date_naissance || null,
+        telephone || null,
+        specialites || null,
+        photo_url || null,
+        motDePasseHash,
+      ]
     );
 
     res.status(201).json({
@@ -62,12 +128,12 @@ async function createRequest(req, res) {
       request: result.rows[0],
     });
   } catch (err) {
-    console.error('createRequest', err);
+    logger.error('createRequest', { error: err.message });
     res.status(500).json({ error: 'Erreur serveur' });
   }
 }
 
-// ---------- Super admin ----------
+// ---------- Super admin / Administration ----------
 async function getRequests(req, res) {
   try {
     const etabId = req.user.etablissement_id;
@@ -77,6 +143,7 @@ async function getRequests(req, res) {
     let query = `
       SELECT d.id, d.etablissement_id, d.nom, d.prenom, d.email, d.role_demande,
              d.statut, d.cree_le, d.traite_par, d.traite_le, d.motif_refus,
+             d.date_naissance, d.telephone, d.specialites, d.photo_url,
              u.email AS traite_par_email
       FROM demande_compte d
       LEFT JOIN utilisateur u ON u.id = d.traite_par
@@ -93,10 +160,9 @@ async function getRequests(req, res) {
     query += ' ORDER BY d.cree_le DESC';
 
     const { rows } = await pool.query(query, params);
-    // Le frontend attend un tableau
     res.json(rows);
   } catch (err) {
-    console.error('getRequests', err);
+    logger.error('getRequests', { error: err.message });
     res.status(500).json({ error: 'Erreur serveur' });
   }
 }
@@ -135,17 +201,26 @@ async function approveRequest(req, res) {
       return res.status(409).json({ error: 'Un compte avec cet email existe déjà' });
     }
 
-    const tempPassword = 'Temp-' + crypto.randomBytes(6).toString('hex') + '!';
-    const hash = await bcrypt.hash(tempPassword, 10);
+    // 🔒 Mot de passe : si l'utilisateur en a fourni un → on l'utilise.
+    //    Sinon → comportement historique (génération d'un mot de passe temporaire).
+    let hashToUse;
+    let motDePasseTemporaire = null;
+    if (demande.mot_de_passe_hash) {
+      hashToUse = demande.mot_de_passe_hash;
+    } else {
+      motDePasseTemporaire = 'Temp-' + crypto.randomBytes(6).toString('hex') + '!';
+      hashToUse = await bcrypt.hash(motDePasseTemporaire, 10);
+    }
 
     const userRes = await client.query(
       `INSERT INTO utilisateur (etablissement_id, email, mot_de_passe_hash, role, actif)
        VALUES ($1, $2, $3, $4, TRUE)
        RETURNING id`,
-      [etabId, demande.email, hash, demande.role_demande]
+      [etabId, demande.email, hashToUse, demande.role_demande]
     );
     const userId = userRes.rows[0].id;
 
+    // Créer le profil correspondant
     if (demande.role_demande === 'parent') {
       await client.query(
         'INSERT INTO parent (etablissement_id, utilisateur_id, nom, prenom) VALUES ($1, $2, $3, $4)',
@@ -153,14 +228,27 @@ async function approveRequest(req, res) {
       );
     } else if (demande.role_demande === 'enseignant') {
       await client.query(
-        'INSERT INTO enseignant (etablissement_id, utilisateur_id, nom, prenom) VALUES ($1, $2, $3, $4)',
-        [etabId, userId, demande.nom, demande.prenom]
+        `INSERT INTO enseignant
+           (etablissement_id, utilisateur_id, nom, prenom,
+            specialites, date_naissance, telephone, photo_url)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+        [
+          etabId,
+          userId,
+          demande.nom,
+          demande.prenom,
+          demande.specialites,
+          demande.date_naissance,
+          demande.telephone,
+          demande.photo_url,
+        ]
       );
     } else if (demande.role_demande === 'eleve') {
       const matricule = 'M-AUTO-' + Date.now();
       await client.query(
-        'INSERT INTO eleve (etablissement_id, utilisateur_id, nom, prenom, matricule) VALUES ($1, $2, $3, $4, $5)',
-        [etabId, userId, demande.nom, demande.prenom, matricule]
+        `INSERT INTO eleve (etablissement_id, utilisateur_id, nom, prenom, matricule, date_naissance)
+         VALUES ($1, $2, $3, $4, $5, $6)`,
+        [etabId, userId, demande.nom, demande.prenom, matricule, demande.date_naissance]
       );
     }
 
@@ -178,11 +266,12 @@ async function approveRequest(req, res) {
       utilisateur_id: userId,
       email: demande.email,
       role: demande.role_demande,
-      mot_de_passe_temporaire: tempPassword,
+      // null si l'utilisateur a choisi son mot de passe à l'inscription
+      mot_de_passe_temporaire: motDePasseTemporaire,
     });
   } catch (err) {
     await client.query('ROLLBACK');
-    console.error('approveRequest', err);
+    logger.error('approveRequest', { error: err.message });
     res.status(500).json({ error: 'Erreur serveur' });
   } finally {
     client.release();
@@ -221,7 +310,7 @@ async function rejectRequest(req, res) {
 
     res.json({ message: 'Demande refusée', request: result.rows[0] });
   } catch (err) {
-    console.error('rejectRequest', err);
+    logger.error('rejectRequest', { error: err.message });
     res.status(500).json({ error: 'Erreur serveur' });
   }
 }

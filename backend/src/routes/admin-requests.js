@@ -1,6 +1,6 @@
 const express = require('express');
 const { getRequests, approveRequest, rejectRequest } = require('../controllers/requestController');
-const { authenticate, requireSuperAdmin } = require('../middleware/auth');
+const { authenticate, requireAdmin } = require('../middleware/auth');
 const { auditAccess } = require('../middleware/audit');
 
 const router = express.Router();
@@ -9,7 +9,7 @@ router.get(
   '/',
   auditAccess({ action: 'READ_REQUESTS', ressource: 'demande_compte' }),
   authenticate,
-  requireSuperAdmin,
+  requireAdmin,
   getRequests
 );
 
@@ -21,7 +21,7 @@ router.put(
     getResourceId: (req) => req.params.id,
   }),
   authenticate,
-  requireSuperAdmin,
+  requireAdmin,
   approveRequest
 );
 
@@ -33,7 +33,7 @@ router.put(
     getResourceId: (req) => req.params.id,
   }),
   authenticate,
-  requireSuperAdmin,
+  requireAdmin,
   rejectRequest
 );
 

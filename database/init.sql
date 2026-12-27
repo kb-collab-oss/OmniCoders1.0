@@ -43,7 +43,10 @@ CREATE TABLE enseignant (
   utilisateur_id    INT NOT NULL UNIQUE REFERENCES utilisateur(id),
   nom               TEXT NOT NULL,
   prenom            TEXT NOT NULL,
-  specialites       TEXT
+  specialites       TEXT,
+  date_naissance    DATE,
+  telephone         TEXT,
+  photo_url         TEXT
 );
 
 CREATE TABLE parent (
@@ -131,7 +134,12 @@ CREATE TABLE demande_compte (
   cree_le           TIMESTAMPTZ NOT NULL DEFAULT now(),
   traite_par        INT REFERENCES utilisateur(id),
   traite_le         TIMESTAMPTZ,
-  motif_refus       TEXT
+  motif_refus       TEXT,
+  date_naissance    DATE,
+  telephone         TEXT,
+  specialites       TEXT,
+  photo_url         TEXT,
+  mot_de_passe_hash TEXT
 );
 
 CREATE TABLE parametre_etablissement (

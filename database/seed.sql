@@ -104,4 +104,15 @@ SET double_auth = TRUE,
     totp_secret = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP'
 WHERE email = 'super@ecole.test';
 
+-- Admin de l'établissement : 2FA activée (secret différent du super_admin)
+UPDATE utilisateur
+SET double_auth = TRUE,
+    totp_secret = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ'
+WHERE email = 'admin@ecole.test';
+
+-- 2ème établissement (pour démonstration multi-tenant)
+INSERT INTO etablissement (nom, code, adresse, annee_active)
+VALUES ('Lycée El Kiffan', 'ELK-2026-A7F3', 'Rue de la Liberté (fictif)', '2026-2027')
+ON CONFLICT (code) DO NOTHING;
+
 COMMIT;

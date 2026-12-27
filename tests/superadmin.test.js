@@ -230,3 +230,208 @@ describe('Super admin - demandes de compte', () => {
     expect(res.status).toBe(401);
   });
 });
+
+describe('Demandes enseignant enrichies', () => {
+  test('Créer une demande enseignant avec champs optionnels + mot de passe', async () => {
+    const email = 'prof-demande-test@ecole.test';
+    await db.query('DELETE FROM demande_compte WHERE email = $1', [email]);
+    await db.query('DELETE FROM utilisateur WHERE email = $1', [email]);
+
+    const res = await fetch(`${API}/requests`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        etablissement_code: 'OLIV-01',
+        nom: 'Dupont',
+        prenom: 'Marie',
+        email,
+        role_demande: 'enseignant',
+        date_naissance: '1985-04-12',
+        telephone: '0550 11 22 33',
+        specialites: 'Physique-Chimie',
+        password: 'MyPass123!',
+      }),
+    });
+
+    expect(res.status).toBe(201);
+    const body = await res.json();
+    expect(body.request.id).toBeGreaterThan(0);
+
+    // Le hash doit être en DB (pas en clair)
+    const { rows } = await db.query(
+      'SELECT mot_de_passe_hash, date_naissance, telephone, specialites FROM demande_compte WHERE email = $1',
+      [email]
+    );
+    expect(rows[0].mot_de_passe_hash).toMatch(/^\$2[aby]\$/);
+    expect(rows[0].mot_de_passe_hash).not.toContain('MyPass123');
+    expect(rows[0].specialites).toBe('Physique-Chimie');
+
+    await db.query('DELETE FROM demande_compte WHERE email = $1', [email]);
+  });
+
+  test('Refuse un mot de passe trop faible', async () => {
+    const email = 'pwd-faible-test@ecole.test';
+    await db.query('DELETE FROM demande_compte WHERE email = $1', [email]);
+
+    const res = await fetch(`${API}/requests`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        etablissement_code: 'OLIV-01',
+        nom: 'Test',
+        prenom: 'Weak',
+        email,
+        role_demande: 'enseignant',
+        password: 'abc',
+      }),
+    });
+
+    expect(res.status).toBe(400);
+    const body = await res.json();
+    expect(body.error).toContain('Mot de passe invalide');
+  });
+
+  test('Approbation d\'une demande avec mot de passe choisi => pas de temp password', async () => {
+    const email = 'prof-approuve-pwd@ecole.test';
+    await db.query('DELETE FROM utilisateur WHERE email = $1', [email]);
+    await db.query('DELETE FROM enseignant WHERE utilisateur_id IN (SELECT id FROM utilisateur WHERE email = $1)', [email]);
+    await db.query('DELETE FROM demande_compte WHERE email = $1', [email]);
+
+    const createRes = await fetch(`${API}/requests`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        etablissement_code: 'OLIV-01',
+        nom: 'Martin',
+        prenom: 'Paul',
+        email,
+        role_demande: 'enseignant',
+        specialites: 'Histoire-Géo',
+        password: 'PaulPass2026!',
+      }),
+    });
+    const created = await createRes.json();
+
+    const token = await getToken('super@ecole.test');
+    const approveRes = await fetch(`${API}/admin-requests/${created.request.id}/approve`, {
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    expect(approveRes.status).toBe(200);
+    const approved = await approveRes.json();
+    // L'utilisateur a choisi son mdp → pas de temp
+    expect(approved.mot_de_passe_temporaire).toBeNull();
+
+    // Le profil enseignant doit avoir les champs enrichis
+    const { rows } = await db.query(
+      `SELECT e.specialites FROM enseignant e
+       JOIN utilisateur u ON u.id = e.utilisateur_id
+       WHERE u.email = $1`,
+      [email]
+    );
+    expect(rows[0].specialites).toBe('Histoire-Géo');
+
+    // Le nouvel utilisateur peut se connecter avec son mot de passe choisi
+    const loginRes = await fetch(`${API}/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password: 'PaulPass2026!' }),
+    });
+    expect(loginRes.status).toBe(200);
+
+    await db.query('DELETE FROM enseignant WHERE utilisateur_id IN (SELECT id FROM utilisateur WHERE email = $1)', [email]);
+    await db.query('DELETE FROM utilisateur WHERE email = $1', [email]);
+  });
+});
+
+describe('Admin (rôle administration) peut traiter les demandes', () => {
+  const ADMIN_TOTP_SECRET = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ';
+
+  async function getAdminToken() {
+    const loginRes = await fetch(`${API}/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'admin@ecole.test', password: PASSWORD }),
+    });
+    const data = await loginRes.json();
+    if (data.requires2FA) {
+      const speakeasy = require('speakeasy');
+      const code = speakeasy.totp({ secret: ADMIN_TOTP_SECRET, encoding: 'base32' });
+      const vRes = await fetch(`${API}/auth/2fa/verify`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tempToken: data.tempToken, code }),
+      });
+      const vData = await vRes.json();
+      return vData.token;
+    }
+    return data.token;
+  }
+
+  test('administration peut lire /api/admin-requests (200)', async () => {
+    const token = await getAdminToken();
+    const res = await fetch(`${API}/admin-requests`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(Array.isArray(body)).toBe(true);
+  });
+
+  test('administration NE peut PAS accéder à /api/settings (403)', async () => {
+    const token = await getAdminToken();
+    const res = await fetch(`${API}/settings`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    expect(res.status).toBe(403);
+  });
+});
+
+describe('Établissements (création + code auto)', () => {
+  test('POST /api/etablissements crée un établissement avec code auto-généré', async () => {
+    const token = await getToken('super@ecole.test');
+    const res = await fetch(`${API}/etablissements`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        nom: 'Collège Test Auto ' + Date.now(),
+        adresse: 'Adresse fictive',
+      }),
+    });
+    expect(res.status).toBe(201);
+    const body = await res.json();
+    expect(body.etablissement.code).toBeTruthy();
+    expect(body.etablissement.code).toMatch(/^[A-Z0-9]+-\d{4}-[A-F0-9]{4}$/);
+
+    // Nettoyage
+    await db.query('DELETE FROM etablissement WHERE id = $1', [body.etablissement.id]);
+  });
+
+  test('GET /api/etablissements/verify/:code renvoie 200 pour un code existant', async () => {
+    const res = await fetch(`${API}/etablissements/verify/OLIV-01`);
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.nom).toBe('Collège Les Oliviers');
+  });
+
+  test('GET /api/etablissements/verify/INEXISTANT renvoie 404', async () => {
+    const res = await fetch(`${API}/etablissements/verify/INEXISTANT-CODE`);
+    expect(res.status).toBe(404);
+  });
+
+  test('Un parent ne peut PAS créer un établissement (403)', async () => {
+    const token = await getToken('parent.a@ecole.test');
+    const res = await fetch(`${API}/etablissements`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ nom: 'Test' }),
+    });
+    expect(res.status).toBe(403);
+  });
+});
