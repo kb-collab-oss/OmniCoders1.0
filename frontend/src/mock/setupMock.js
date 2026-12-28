@@ -3,6 +3,7 @@
 // Absente du build de production (voir src/main.jsx).
 import { AxiosError } from 'axios';
 import api from '../api';
+import { handleAdmin } from './adminMock';
 
 const DEMO_PASSWORD = 'Demo1234';
 const DEMO_INVITATION = 'DEMO-2026';
@@ -50,10 +51,14 @@ export function setupMock() {
     }
 
     if (route === 'GET /auth/me') {
-      const [, role, email] = String(config.headers?.Authorization || '').replace('Bearer ', '').split('.');
+      const [, role, ...rest] = String(config.headers?.Authorization || '').replace('Bearer ', '').split('.');
+      const email = rest.join('.');
       if (!ROLES.includes(role)) return reply(config, 401, { message: 'Session expirée.' });
       return reply(config, 200, userFromEmail(email));
     }
+
+    const admin = handleAdmin(route, body, config);
+    if (admin) return reply(config, admin.status, admin.data);
 
     return reply(config, 404, { message: 'Route simulée introuvable.' });
   };
