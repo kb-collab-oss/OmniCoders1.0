@@ -6,6 +6,50 @@ const pool = require('../config/db');
 const logger = require('../config/logger');
 const { auditAccess } = require('../middleware/audit');
 
+
+// Types d'évaluation autorisés pour les notes.
+const TYPES_AUTORISES = [
+  'controle',
+  'examen',
+  'devoir_maison',
+  'oral',
+  'projet'
+];
+
+// Vérifie strictement une date au format YYYY-MM-DD, y compris les jours réels du mois.
+function isValidDateOnly(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return false;
+  }
+
+  const date = new Date(`${value}T00:00:00.000Z`);
+  return !Number.isNaN(date.getTime()) &&
+    date.toISOString().slice(0, 10) === value;
+}
+
+// Répond avec 503 lorsque la base de données est indisponible.
+const CODES_DB_INDISPO = new Set([
+  'ECONNREFUSED',
+  'ETIMEDOUT',
+  '57P01',
+  '57P02',
+  '57P03',
+  '08000',
+  '08003',
+  '08006',
+  '08001'
+]);
+
+function repondreErreurServeur(res, err, message) {
+  if (CODES_DB_INDISPO.has(err?.code)) {
+    return res.status(503).json({
+      error: 'Base de données indisponible. Merci de réessayer plus tard.'
+    });
+  }
+
+  return res.status(500).json({ error: message });
+}
+
 const router = express.Router();
 
 // Toutes les routes enseignant nécessitent une authentification
@@ -48,10 +92,11 @@ router.get('/classes', async (req, res) => {
       classes: result.rows
     });
   } catch (err) {
-    logger.error('Erreur récupération classes enseignant', {   error: err.message,   code: err.code });
-    res.status(500).json({
-      error: 'Erreur lors de la récupération des classes'
+    logger.error('Erreur récupération classes enseignant', {
+      error: err.message,
+      code: err.code
     });
+    return repondreErreurServeur(res, err, 'Erreur lors de la récupération des classes');
   }
 });
 
@@ -96,10 +141,11 @@ router.get('/classes/:classeId/eleves', async (req, res) => {
       eleves: result.rows
     });
   } catch (err) {
-    logger.error('Erreur récupération élèves enseignant', {   error: err.message,   code: err.code });
-    res.status(500).json({
-      error: 'Erreur lors de la récupération des élèves'
+    logger.error('Erreur récupération élèves enseignant', {
+      error: err.message,
+      code: err.code
     });
+    return repondreErreurServeur(res, err, 'Erreur lors de la récupération des élèves');
   }
 });
 
@@ -165,10 +211,11 @@ router.get('/classes/:classeId/notes', async (req, res) => {
       notes: result.rows
     });
   } catch (err) {
-    logger.error('Erreur récupération notes enseignant', {   error: err.message,   code: err.code });
-    res.status(500).json({
-      error: 'Erreur lors de la récupération des notes'
+    logger.error('Erreur récupération notes enseignant', {
+      error: err.message,
+      code: err.code
     });
+    return repondreErreurServeur(res, err, 'Erreur lors de la récupération des notes');
   }
 });
 
@@ -214,6 +261,17 @@ router.post(   '/classes/:classeId/notes',   auditAccess({     action: 'CREATE_N
     });
   }
 
+  // Vérification du type d'évaluation (facultatif, mais contrôlé s'il est fourni).
+  if (
+    type !== undefined &&
+    type !== null &&
+    !TYPES_AUTORISES.includes(type)
+  ) {
+    return res.status(400).json({
+      error: "Type d'évaluation invalide"
+    });
+  }
+
   // 3. Vérification du statut
   const statutsAutorises = ['normale', 'absent', 'dispense'];
 
@@ -252,10 +310,7 @@ router.post(   '/classes/:classeId/notes',   auditAccess({     action: 'CREATE_N
 
   // 5. Vérification de la date au format YYYY-MM-DD
   if (
-    !/^\d{4}-\d{2}-\d{2}$/.test(dateEvaluation) ||
-    Number.isNaN(Date.parse(`${dateEvaluation}T00:00:00Z`)) ||
-    new Date(`${dateEvaluation}T00:00:00Z`).toISOString().slice(0, 10)
-      !== dateEvaluation
+    !isValidDateOnly(dateEvaluation)
   ) {
     return res.status(400).json({
       error: 'Date d’évaluation invalide (format attendu : YYYY-MM-DD)'
@@ -369,10 +424,11 @@ router.post(   '/classes/:classeId/notes',   auditAccess({     action: 'CREATE_N
       note: result.rows[0]
     });
   } catch (err) {
-    logger.error('Erreur ajout note enseignant', {   error: err.message,   code: err.code });
-    return res.status(500).json({
-      error: 'Erreur lors de l’ajout de la note'
+    logger.error('Erreur ajout note enseignant', {
+      error: err.message,
+      code: err.code
     });
+    return repondreErreurServeur(res, err, 'Erreur lors de l’ajout de la note');
   }
 });
 
@@ -410,6 +466,17 @@ router.put(   '/classes/:classeId/notes/:noteId',   auditAccess({     action: 'U
   ) {
     return res.status(400).json({
       error: 'L’intitulé et la date d’évaluation sont obligatoires'
+    });
+  }
+
+  // Vérification du type d'évaluation (facultatif, mais contrôlé s'il est fourni).
+  if (
+    type !== undefined &&
+    type !== null &&
+    !TYPES_AUTORISES.includes(type)
+  ) {
+    return res.status(400).json({
+      error: "Type d'évaluation invalide"
     });
   }
 
@@ -451,10 +518,7 @@ router.put(   '/classes/:classeId/notes/:noteId',   auditAccess({     action: 'U
 
   // 5. Vérification de la date
   if (
-    !/^\d{4}-\d{2}-\d{2}$/.test(dateEvaluation) ||
-    Number.isNaN(Date.parse(`${dateEvaluation}T00:00:00Z`)) ||
-    new Date(`${dateEvaluation}T00:00:00Z`).toISOString().slice(0, 10)
-      !== dateEvaluation
+    !isValidDateOnly(dateEvaluation)
   ) {
     return res.status(400).json({
       error: 'Date d’évaluation invalide (format attendu : YYYY-MM-DD)'
@@ -550,10 +614,11 @@ router.put(   '/classes/:classeId/notes/:noteId',   auditAccess({     action: 'U
       note: result.rows[0]
     });
   } catch (err) {
-    logger.error('Erreur modification note enseignant', {   error: err.message,   code: err.code });
-    return res.status(500).json({
-      error: 'Erreur lors de la modification de la note'
+    logger.error('Erreur modification note enseignant', {
+      error: err.message,
+      code: err.code
     });
+    return repondreErreurServeur(res, err, 'Erreur lors de la modification de la note');
   }
 });
 
@@ -625,10 +690,11 @@ router.put(   '/classes/:classeId/notes/:noteId/publier',   auditAccess({     ac
       note: result.rows[0]
     });
   } catch (err) {
-    logger.error('Erreur publication note enseignant :', err);
-    return res.status(500).json({
-      error: 'Erreur lors de la publication de la note'
+    logger.error('Erreur publication note enseignant :', {
+      error: err.message,
+      code: err.code
     });
+    return repondreErreurServeur(res, err, 'Erreur lors de la publication de la note');
   }
 });
 // GET /api/enseignant/classes/:classeId/absences
@@ -685,10 +751,11 @@ router.get('/classes/:classeId/absences', async (req, res) => {
       absences: result.rows
     });
   } catch (err) {
-    logger.error('Erreur récupération absences enseignant :', err);
-    return res.status(500).json({
-      error: 'Erreur lors de la récupération des absences'
+    logger.error('Erreur récupération absences enseignant :', {
+      error: err.message,
+      code: err.code
     });
+    return repondreErreurServeur(res, err, 'Erreur lors de la récupération des absences');
   }
 });
 // POST /api/enseignant/classes/:classeId/absences
@@ -718,10 +785,7 @@ router.post(   '/classes/:classeId/absences',   auditAccess({     action: 'CREAT
   // 2. Vérifier la date
   if (
     typeof dateAbsence !== 'string' ||
-    !/^\d{4}-\d{2}-\d{2}$/.test(dateAbsence) ||
-    Number.isNaN(Date.parse(`${dateAbsence}T00:00:00Z`)) ||
-    new Date(`${dateAbsence}T00:00:00Z`).toISOString().slice(0, 10)
-      !== dateAbsence
+    !isValidDateOnly(dateAbsence)
   ) {
     return res.status(400).json({
       error: 'Date invalide (format attendu : YYYY-MM-DD)'
@@ -818,10 +882,11 @@ router.post(   '/classes/:classeId/absences',   auditAccess({     action: 'CREAT
       absence: result.rows[0]
     });
   } catch (err) {
-    logger.error('Erreur enregistrement absence enseignant :', err);
-    return res.status(500).json({
-      error: 'Erreur lors de l’enregistrement de l’absence'
+    logger.error('Erreur enregistrement absence enseignant :', {
+      error: err.message,
+      code: err.code
     });
+    return repondreErreurServeur(res, err, 'Erreur lors de l’enregistrement de l’absence');
   }
 });
 
@@ -884,8 +949,11 @@ router.get('/classes/:classeId/devoirs', async (req, res) => {
 
     return res.status(200).json({ devoirs: result.rows });
   } catch (err) {
-    logger.error('Erreur consultation devoirs enseignant :', err);
-    return res.status(500).json({ error: 'Erreur lors de la consultation des devoirs' });
+    logger.error('Erreur consultation devoirs enseignant :', {
+      error: err.message,
+      code: err.code
+    });
+    return repondreErreurServeur(res, err, 'Erreur lors de la consultation des devoirs');
   }
 });
 
@@ -905,9 +973,7 @@ router.post(   '/classes/:classeId/devoirs',   auditAccess({     action: 'CREATE
 
   if (
     echeance !== null &&
-    (typeof echeance !== 'string' ||
-      !/^\d{4}-\d{2}-\d{2}$/.test(echeance) ||
-      new Date(`${echeance}T00:00:00.000Z`).toISOString().slice(0, 10) !== echeance)
+    (typeof echeance !== 'string' || !isValidDateOnly(echeance))
   ) {
     return res.status(400).json({ error: 'Date d’échéance invalide' });
   }
@@ -962,8 +1028,11 @@ router.post(   '/classes/:classeId/devoirs',   auditAccess({     action: 'CREATE
       devoir: result.rows[0]
     });
   } catch (err) {
-    logger.error('Erreur création devoir enseignant :', err);
-    return res.status(500).json({ error: 'Erreur lors de la création du devoir' });
+    logger.error('Erreur création devoir enseignant :', {
+      error: err.message,
+      code: err.code
+    });
+    return repondreErreurServeur(res, err, 'Erreur lors de la création du devoir');
   }
 });
 
@@ -985,9 +1054,7 @@ router.put(   '/classes/:classeId/devoirs/:devoirId',   auditAccess({     action
 
   if (
     echeance !== null &&
-    (typeof echeance !== 'string' ||
-      !/^\d{4}-\d{2}-\d{2}$/.test(echeance) ||
-      new Date(`${echeance}T00:00:00.000Z`).toISOString().slice(0, 10) !== echeance)
+    (typeof echeance !== 'string' || !isValidDateOnly(echeance))
   ) {
     return res.status(400).json({ error: 'Date d’échéance invalide' });
   }
@@ -1038,8 +1105,11 @@ router.put(   '/classes/:classeId/devoirs/:devoirId',   auditAccess({     action
       devoir: result.rows[0]
     });
   } catch (err) {
-    logger.error('Erreur modification devoir enseignant :', err);
-    return res.status(500).json({ error: 'Erreur lors de la modification du devoir' });
+    logger.error('Erreur modification devoir enseignant :', {
+      error: err.message,
+      code: err.code
+    });
+    return repondreErreurServeur(res, err, 'Erreur lors de la modification du devoir');
   }
 });
 
@@ -1088,10 +1158,11 @@ router.get('/emploi-du-temps', async (req, res) => {
 
     return res.status(200).json({ emploiDuTemps: result.rows });
   } catch (err) {
-    logger.error('Erreur consultation emploi du temps enseignant :', err);
-    return res.status(500).json({
-      error: 'Erreur lors de la consultation de l’emploi du temps'
+    logger.error('Erreur consultation emploi du temps enseignant :', {
+      error: err.message,
+      code: err.code
     });
+    return repondreErreurServeur(res, err, 'Erreur lors de la consultation de l’emploi du temps');
   }
 });
 
@@ -1125,10 +1196,11 @@ router.get('/messages/recus', async (req, res) => {
       messages: result.rows
     });
   } catch (err) {
-    logger.error('Erreur consultation messages reçus :', err);
-    return res.status(500).json({
-      error: 'Erreur lors de la consultation des messages reçus'
+    logger.error('Erreur consultation messages reçus :', {
+      error: err.message,
+      code: err.code
     });
+    return repondreErreurServeur(res, err, 'Erreur lors de la consultation des messages reçus');
   }
 });
 
@@ -1159,10 +1231,11 @@ router.get('/messages/envoyes', async (req, res) => {
       messages: result.rows
     });
   } catch (err) {
-    logger.error('Erreur consultation messages envoyés :', err);
-    return res.status(500).json({
-      error: 'Erreur lors de la consultation des messages envoyés'
+    logger.error('Erreur consultation messages envoyés :', {
+      error: err.message,
+      code: err.code
     });
+    return repondreErreurServeur(res, err, 'Erreur lors de la consultation des messages envoyés');
   }
 });
 
@@ -1302,10 +1375,11 @@ router.post(   '/messages',   auditAccess({     action: 'SEND_MESSAGE',     ress
       messageEnvoye: result.rows[0]
     });
   } catch (err) {
-    logger.error('Erreur envoi message enseignant :', err);
-    return res.status(500).json({
-      error: 'Erreur lors de l’envoi du message'
+    logger.error('Erreur envoi message enseignant :', {
+      error: err.message,
+      code: err.code
     });
+    return repondreErreurServeur(res, err, 'Erreur lors de l’envoi du message');
   }
 });
 
@@ -1349,10 +1423,11 @@ router.put(   '/messages/:messageId/lire',   auditAccess({     action: 'READ_MES
       lecture: result.rows[0]
     });
   } catch (err) {
-    logger.error('Erreur lecture message enseignant :', err);
-    return res.status(500).json({
-      error: 'Erreur lors de la mise à jour du message'
+    logger.error('Erreur lecture message enseignant :', {
+      error: err.message,
+      code: err.code
     });
+    return repondreErreurServeur(res, err, 'Erreur lors de la mise à jour du message');
   }
 });
 
@@ -1437,10 +1512,7 @@ router.post(   '/autorisations',   auditAccess({     action: 'CREATE_AUTORISATIO
 
     const date = new Date(`${dateLimite}T00:00:00.000Z`);
 
-    if (
-      Number.isNaN(date.getTime()) ||
-      date.toISOString().slice(0, 10) !== dateLimite
-    ) {
+    if (!isValidDateOnly(dateLimite)) {
       return res.status(400).json({
         error: 'La date limite est invalide'
       });
@@ -1531,15 +1603,16 @@ router.post(   '/autorisations',   auditAccess({     action: 'CREATE_AUTORISATIO
       try {
         await client.query('ROLLBACK');
       } catch (rollbackError) {
-        logger.error('Erreur rollback autorisation :', rollbackError);
+        logger.error('Erreur rollback autorisation :', { error: rollbackError.message, code: rollbackError.code });
       }
     }
 
-    logger.error('Erreur création autorisation enseignant :', err);
-
-    return res.status(500).json({
-      error: 'Erreur lors de la création de l’autorisation'
+    logger.error('Erreur création autorisation enseignant :', {
+      error: err.message,
+      code: err.code
     });
+
+    return repondreErreurServeur(res, err, 'Erreur lors de la création de l’autorisation');
   } finally {
     if (client) {
       client.release();
@@ -1598,11 +1671,12 @@ router.get('/autorisations', async (req, res) => {
       autorisations: result.rows
     });
   } catch (err) {
-    logger.error('Erreur consultation autorisations enseignant :', err);
-
-    return res.status(500).json({
-      error: 'Erreur lors de la récupération des autorisations'
+    logger.error('Erreur consultation autorisations enseignant :', {
+      error: err.message,
+      code: err.code
     });
+
+    return repondreErreurServeur(res, err, 'Erreur lors de la récupération des autorisations');
   }
 });
 
@@ -1646,10 +1720,7 @@ router.post(   '/incidents',   auditAccess({     action: 'CREATE_INCIDENT',     
 
   const dateValidee = new Date(`${dateIncident}T00:00:00.000Z`);
 
-  if (
-    Number.isNaN(dateValidee.getTime()) ||
-    dateValidee.toISOString().slice(0, 10) !== dateIncident
-  ) {
+  if (!isValidDateOnly(dateIncident)) {
     return res.status(400).json({
       error: 'La date de l’incident est invalide'
     });
@@ -1768,15 +1839,16 @@ router.post(   '/incidents',   auditAccess({     action: 'CREATE_INCIDENT',     
       try {
         await client.query('ROLLBACK');
       } catch (rollbackError) {
-        logger.error('Erreur rollback incident :', rollbackError);
+        logger.error('Erreur rollback incident :', { error: rollbackError.message, code: rollbackError.code });
       }
     }
 
-    logger.error('Erreur signalement incident enseignant :', err);
-
-    return res.status(500).json({
-      error: 'Erreur lors du signalement de l’incident'
+    logger.error('Erreur signalement incident enseignant :', {
+      error: err.message,
+      code: err.code
     });
+
+    return repondreErreurServeur(res, err, 'Erreur lors du signalement de l’incident');
   } finally {
     if (client) {
       client.release();
@@ -1834,11 +1906,12 @@ router.get('/incidents', async (req, res) => {
       incidents: result.rows
     });
   } catch (err) {
-    logger.error('Erreur consultation incidents enseignant :', err);
-
-    return res.status(500).json({
-      error: 'Erreur lors de la récupération des incidents'
+    logger.error('Erreur consultation incidents enseignant :', {
+      error: err.message,
+      code: err.code
     });
+
+    return repondreErreurServeur(res, err, 'Erreur lors de la récupération des incidents');
   }
 });
 
@@ -1942,11 +2015,12 @@ router.get('/dashboard', async (req, res) => {
       dashboard: result.rows[0]
     });
   } catch (err) {
-    logger.error('Erreur tableau de bord enseignant :', err);
-
-    return res.status(500).json({
-      error: 'Erreur lors de la récupération du tableau de bord'
+    logger.error('Erreur tableau de bord enseignant :', {
+      error: err.message,
+      code: err.code
     });
+
+    return repondreErreurServeur(res, err, 'Erreur lors de la récupération du tableau de bord');
   }
 });
 
@@ -2087,11 +2161,12 @@ router.get('/statistiques', async (req, res) => {
       }
     });
   } catch (err) {
-    logger.error('Erreur statistiques enseignant :', err);
-
-    return res.status(500).json({
-      error: 'Erreur lors de la récupération des statistiques'
+    logger.error('Erreur statistiques enseignant :', {
+      error: err.message,
+      code: err.code
     });
+
+    return repondreErreurServeur(res, err, 'Erreur lors de la récupération des statistiques');
   }
 });
 
