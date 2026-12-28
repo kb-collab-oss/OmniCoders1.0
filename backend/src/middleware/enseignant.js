@@ -1,4 +1,6 @@
+```js
 const pool = require('../config/db');
+const logger = require('../config/logger');
 
 async function requireEnseignant(req, res, next) {
   // 1. Vérifier le rôle
@@ -42,7 +44,31 @@ async function requireEnseignant(req, res, next) {
 
     next();
   } catch (err) {
-    console.error('Erreur middleware enseignant :', err);
+    // 6. Détecter une indisponibilité de la base de données
+    const dbDownCodes = [
+      'ECONNREFUSED',
+      '57P01',
+      '08006',
+      '08001',
+      'ETIMEDOUT'
+    ];
+
+    if (dbDownCodes.includes(err.code)) {
+      logger.error('middleware_enseignant_db_unavailable', {
+        code: err.code,
+        error: err.message
+      });
+
+      return res.status(503).json({
+        error: 'Service temporairement indisponible'
+      });
+    }
+
+    // 7. Journaliser les autres erreurs inattendues
+    logger.error('middleware_enseignant_error', {
+      error: err.message
+    });
+
     return res.status(500).json({
       error: 'Erreur lors de la vérification du profil enseignant'
     });
@@ -50,3 +76,4 @@ async function requireEnseignant(req, res, next) {
 }
 
 module.exports = { requireEnseignant };
+```
