@@ -46,7 +46,7 @@ router.get('/classes', async (req, res) => {
       classes: result.rows
     });
   } catch (err) {
-    console.error('Erreur récupération classes enseignant :', err);
+    logger.error('Erreur récupération classes enseignant :', err);
     res.status(500).json({
       error: 'Erreur lors de la récupération des classes'
     });
@@ -94,7 +94,7 @@ router.get('/classes/:classeId/eleves', async (req, res) => {
       eleves: result.rows
     });
   } catch (err) {
-    console.error('Erreur récupération élèves enseignant :', err);
+    logger.error('Erreur récupération élèves enseignant :', err);
     res.status(500).json({
       error: 'Erreur lors de la récupération des élèves'
     });
@@ -163,7 +163,7 @@ router.get('/classes/:classeId/notes', async (req, res) => {
       notes: result.rows
     });
   } catch (err) {
-    console.error('Erreur récupération notes enseignant :', err);
+    logger.error('Erreur récupération notes enseignant :', err);
     res.status(500).json({
       error: 'Erreur lors de la récupération des notes'
     });
@@ -367,7 +367,7 @@ router.post('/classes/:classeId/notes', async (req, res) => {
       note: result.rows[0]
     });
   } catch (err) {
-    console.error('Erreur ajout note enseignant :', err);
+    logger.error('Erreur ajout note enseignant :', err);
     return res.status(500).json({
       error: 'Erreur lors de l’ajout de la note'
     });
@@ -548,7 +548,7 @@ router.put('/classes/:classeId/notes/:noteId', async (req, res) => {
       note: result.rows[0]
     });
   } catch (err) {
-    console.error('Erreur modification note enseignant :', err);
+    logger.error('Erreur modification note enseignant :', err);
     return res.status(500).json({
       error: 'Erreur lors de la modification de la note'
     });
@@ -623,7 +623,7 @@ router.put('/classes/:classeId/notes/:noteId/publier', async (req, res) => {
       note: result.rows[0]
     });
   } catch (err) {
-    console.error('Erreur publication note enseignant :', err);
+    logger.error('Erreur publication note enseignant :', err);
     return res.status(500).json({
       error: 'Erreur lors de la publication de la note'
     });
@@ -683,7 +683,7 @@ router.get('/classes/:classeId/absences', async (req, res) => {
       absences: result.rows
     });
   } catch (err) {
-    console.error('Erreur récupération absences enseignant :', err);
+    logger.error('Erreur récupération absences enseignant :', err);
     return res.status(500).json({
       error: 'Erreur lors de la récupération des absences'
     });
@@ -816,7 +816,7 @@ router.post('/classes/:classeId/absences', async (req, res) => {
       absence: result.rows[0]
     });
   } catch (err) {
-    console.error('Erreur enregistrement absence enseignant :', err);
+    logger.error('Erreur enregistrement absence enseignant :', err);
     return res.status(500).json({
       error: 'Erreur lors de l’enregistrement de l’absence'
     });
@@ -882,7 +882,7 @@ router.get('/classes/:classeId/devoirs', async (req, res) => {
 
     return res.status(200).json({ devoirs: result.rows });
   } catch (err) {
-    console.error('Erreur consultation devoirs enseignant :', err);
+    logger.error('Erreur consultation devoirs enseignant :', err);
     return res.status(500).json({ error: 'Erreur lors de la consultation des devoirs' });
   }
 });
@@ -960,7 +960,7 @@ router.post('/classes/:classeId/devoirs', async (req, res) => {
       devoir: result.rows[0]
     });
   } catch (err) {
-    console.error('Erreur création devoir enseignant :', err);
+    logger.error('Erreur création devoir enseignant :', err);
     return res.status(500).json({ error: 'Erreur lors de la création du devoir' });
   }
 });
@@ -1036,7 +1036,7 @@ router.put('/classes/:classeId/devoirs/:devoirId', async (req, res) => {
       devoir: result.rows[0]
     });
   } catch (err) {
-    console.error('Erreur modification devoir enseignant :', err);
+    logger.error('Erreur modification devoir enseignant :', err);
     return res.status(500).json({ error: 'Erreur lors de la modification du devoir' });
   }
 });
@@ -1086,7 +1086,7 @@ router.get('/emploi-du-temps', async (req, res) => {
 
     return res.status(200).json({ emploiDuTemps: result.rows });
   } catch (err) {
-    console.error('Erreur consultation emploi du temps enseignant :', err);
+    logger.error('Erreur consultation emploi du temps enseignant :', err);
     return res.status(500).json({
       error: 'Erreur lors de la consultation de l’emploi du temps'
     });
@@ -1123,7 +1123,7 @@ router.get('/messages/recus', async (req, res) => {
       messages: result.rows
     });
   } catch (err) {
-    console.error('Erreur consultation messages reçus :', err);
+    logger.error('Erreur consultation messages reçus :', err);
     return res.status(500).json({
       error: 'Erreur lors de la consultation des messages reçus'
     });
@@ -1157,7 +1157,7 @@ router.get('/messages/envoyes', async (req, res) => {
       messages: result.rows
     });
   } catch (err) {
-    console.error('Erreur consultation messages envoyés :', err);
+    logger.error('Erreur consultation messages envoyés :', err);
     return res.status(500).json({
       error: 'Erreur lors de la consultation des messages envoyés'
     });
@@ -1300,7 +1300,7 @@ router.post('/messages', async (req, res) => {
       messageEnvoye: result.rows[0]
     });
   } catch (err) {
-    console.error('Erreur envoi message enseignant :', err);
+    logger.error('Erreur envoi message enseignant :', err);
     return res.status(500).json({
       error: 'Erreur lors de l’envoi du message'
     });
@@ -1347,7 +1347,7 @@ router.put('/messages/:messageId/lire', async (req, res) => {
       lecture: result.rows[0]
     });
   } catch (err) {
-    console.error('Erreur lecture message enseignant :', err);
+    logger.error('Erreur lecture message enseignant :', err);
     return res.status(500).json({
       error: 'Erreur lors de la mise à jour du message'
     });
@@ -1529,11 +1529,11 @@ router.post('/autorisations', async (req, res) => {
       try {
         await client.query('ROLLBACK');
       } catch (rollbackError) {
-        console.error('Erreur rollback autorisation :', rollbackError);
+        logger.error('Erreur rollback autorisation :', rollbackError);
       }
     }
 
-    console.error('Erreur création autorisation enseignant :', err);
+    logger.error('Erreur création autorisation enseignant :', err);
 
     return res.status(500).json({
       error: 'Erreur lors de la création de l’autorisation'
@@ -1596,7 +1596,7 @@ router.get('/autorisations', async (req, res) => {
       autorisations: result.rows
     });
   } catch (err) {
-    console.error('Erreur consultation autorisations enseignant :', err);
+    logger.error('Erreur consultation autorisations enseignant :', err);
 
     return res.status(500).json({
       error: 'Erreur lors de la récupération des autorisations'
@@ -1766,11 +1766,11 @@ router.post('/incidents', async (req, res) => {
       try {
         await client.query('ROLLBACK');
       } catch (rollbackError) {
-        console.error('Erreur rollback incident :', rollbackError);
+        logger.error('Erreur rollback incident :', rollbackError);
       }
     }
 
-    console.error('Erreur signalement incident enseignant :', err);
+    logger.error('Erreur signalement incident enseignant :', err);
 
     return res.status(500).json({
       error: 'Erreur lors du signalement de l’incident'
@@ -1832,7 +1832,7 @@ router.get('/incidents', async (req, res) => {
       incidents: result.rows
     });
   } catch (err) {
-    console.error('Erreur consultation incidents enseignant :', err);
+    logger.error('Erreur consultation incidents enseignant :', err);
 
     return res.status(500).json({
       error: 'Erreur lors de la récupération des incidents'
@@ -1940,7 +1940,7 @@ router.get('/dashboard', async (req, res) => {
       dashboard: result.rows[0]
     });
   } catch (err) {
-    console.error('Erreur tableau de bord enseignant :', err);
+    logger.error('Erreur tableau de bord enseignant :', err);
 
     return res.status(500).json({
       error: 'Erreur lors de la récupération du tableau de bord'
@@ -2085,7 +2085,7 @@ router.get('/statistiques', async (req, res) => {
       }
     });
   } catch (err) {
-    console.error('Erreur statistiques enseignant :', err);
+    logger.error('Erreur statistiques enseignant :', err);
 
     return res.status(500).json({
       error: 'Erreur lors de la récupération des statistiques'
