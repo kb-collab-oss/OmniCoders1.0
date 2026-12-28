@@ -1,3 +1,4 @@
+```js
 jest.mock('../src/config/db', () => ({
   query: jest.fn()
 }));
@@ -82,8 +83,11 @@ test('refuse un enseignant sans profil correspondant', async () => {
   expect(next).not.toHaveBeenCalled();
 });
 
-test('renvoie 500 si la base de données rencontre une erreur', async () => {
-  pool.query.mockRejectedValue(new Error('Base indisponible'));
+test('renvoie 503 si la base de données est indisponible', async () => {
+  const erreur = new Error('Base indisponible');
+  erreur.code = 'ECONNREFUSED';
+
+  pool.query.mockRejectedValue(erreur);
 
   const req = {
     user: { id: 1, role: 'enseignant', etablissement_id: 2 }
@@ -93,6 +97,10 @@ test('renvoie 500 si la base de données rencontre une erreur', async () => {
 
   await requireEnseignant(req, res, next);
 
-  expect(res.status).toHaveBeenCalledWith(500);
+  expect(res.status).toHaveBeenCalledWith(503);
+  expect(res.json).toHaveBeenCalledWith({
+    error: 'Service temporairement indisponible'
+  });
   expect(next).not.toHaveBeenCalled();
 });
+```
