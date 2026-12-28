@@ -3,6 +3,8 @@ const express = require('express');
 const { authenticate } = require('../middleware/auth');
 const { requireEnseignant } = require('../middleware/enseignant');
 const pool = require('../config/db');
+const logger = require('../config/logger');
+const { auditAccess } = require('../middleware/audit');
 
 const router = express.Router();
 
@@ -46,7 +48,7 @@ router.get('/classes', async (req, res) => {
       classes: result.rows
     });
   } catch (err) {
-    logger.error('Erreur récupération classes enseignant :', err);
+    logger.error('Erreur récupération classes enseignant', {   error: err.message,   code: err.code });
     res.status(500).json({
       error: 'Erreur lors de la récupération des classes'
     });
@@ -94,7 +96,7 @@ router.get('/classes/:classeId/eleves', async (req, res) => {
       eleves: result.rows
     });
   } catch (err) {
-    logger.error('Erreur récupération élèves enseignant :', err);
+    logger.error('Erreur récupération élèves enseignant', {   error: err.message,   code: err.code });
     res.status(500).json({
       error: 'Erreur lors de la récupération des élèves'
     });
@@ -163,7 +165,7 @@ router.get('/classes/:classeId/notes', async (req, res) => {
       notes: result.rows
     });
   } catch (err) {
-    logger.error('Erreur récupération notes enseignant :', err);
+    logger.error('Erreur récupération notes enseignant', {   error: err.message,   code: err.code });
     res.status(500).json({
       error: 'Erreur lors de la récupération des notes'
     });
@@ -172,7 +174,7 @@ router.get('/classes/:classeId/notes', async (req, res) => {
 
 // POST /api/enseignant/classes/:classeId/notes
 // Ajouter une note pour un élève de la classe.
-router.post('/classes/:classeId/notes', async (req, res) => {
+router.post(   '/classes/:classeId/notes',   auditAccess({     action: 'CREATE_NOTE',     ressource: 'note',     getResourceId: (req) => req.body?.eleveId   }),   async (req, res) => {
   const { classeId } = req.params;
 
   const {
@@ -367,7 +369,7 @@ router.post('/classes/:classeId/notes', async (req, res) => {
       note: result.rows[0]
     });
   } catch (err) {
-    logger.error('Erreur ajout note enseignant :', err);
+    logger.error('Erreur ajout note enseignant', {   error: err.message,   code: err.code });
     return res.status(500).json({
       error: 'Erreur lors de l’ajout de la note'
     });
@@ -376,7 +378,7 @@ router.post('/classes/:classeId/notes', async (req, res) => {
 
 // PUT /api/enseignant/classes/:classeId/notes/:noteId
 // Modifier une note qui n'a pas encore été publiée.
-router.put('/classes/:classeId/notes/:noteId', async (req, res) => {
+router.put(   '/classes/:classeId/notes/:noteId',   auditAccess({     action: 'UPDATE_NOTE',     ressource: 'note',     getResourceId: (req) => req.params.noteId   }),   async (req, res) => {
   const { classeId, noteId } = req.params;
 
   const {
@@ -548,7 +550,7 @@ router.put('/classes/:classeId/notes/:noteId', async (req, res) => {
       note: result.rows[0]
     });
   } catch (err) {
-    logger.error('Erreur modification note enseignant :', err);
+    logger.error('Erreur modification note enseignant', {   error: err.message,   code: err.code });
     return res.status(500).json({
       error: 'Erreur lors de la modification de la note'
     });
@@ -558,7 +560,7 @@ router.put('/classes/:classeId/notes/:noteId', async (req, res) => {
 
 // PUT /api/enseignant/classes/:classeId/notes/:noteId/publier
 // Publier une note appartenant à l'enseignant.
-router.put('/classes/:classeId/notes/:noteId/publier', async (req, res) => {
+router.put(   '/classes/:classeId/notes/:noteId/publier',   auditAccess({     action: 'PUBLISH_NOTE',     ressource: 'note',     getResourceId: (req) => req.params.noteId   }),   async (req, res) => {
   const { classeId, noteId } = req.params;
 
   // 1. Vérification des identifiants
@@ -691,7 +693,7 @@ router.get('/classes/:classeId/absences', async (req, res) => {
 });
 // POST /api/enseignant/classes/:classeId/absences
 // Enregistrer une absence ou un retard.
-router.post('/classes/:classeId/absences', async (req, res) => {
+router.post(   '/classes/:classeId/absences',   auditAccess({     action: 'CREATE_ABSENCE',     ressource: 'absence',     getResourceId: (req) => req.body?.eleveId   }),   async (req, res) => {
   const { classeId } = req.params;
 
   const {
@@ -888,7 +890,7 @@ router.get('/classes/:classeId/devoirs', async (req, res) => {
 });
 
 // POST /api/enseignant/classes/:classeId/devoirs
-router.post('/classes/:classeId/devoirs', async (req, res) => {
+router.post(   '/classes/:classeId/devoirs',   auditAccess({     action: 'CREATE_DEVOIR',     ressource: 'devoir'   }),   async (req, res) => {
   const classeId = Number(req.params.classeId);
   const { matiereId, intitule, contenu = '', echeance = null } = req.body;
 
@@ -966,7 +968,7 @@ router.post('/classes/:classeId/devoirs', async (req, res) => {
 });
 
 // PUT /api/enseignant/classes/:classeId/devoirs/:devoirId
-router.put('/classes/:classeId/devoirs/:devoirId', async (req, res) => {
+router.put(   '/classes/:classeId/devoirs/:devoirId',   auditAccess({     action: 'UPDATE_DEVOIR',     ressource: 'devoir',     getResourceId: (req) => req.params.devoirId   }),   async (req, res) => {
   const classeId = Number(req.params.classeId);
   const devoirId = Number(req.params.devoirId);
   const { matiereId, intitule, contenu = '', echeance = null } = req.body;
@@ -1167,7 +1169,7 @@ router.get('/messages/envoyes', async (req, res) => {
 
 // POST /api/enseignant/messages
 // Envoyer un message à un parent autorisé ou à l'administration.
-router.post('/messages', async (req, res) => {
+router.post(   '/messages',   auditAccess({     action: 'SEND_MESSAGE',     ressource: 'message',     getResourceId: (req) => req.body?.destinataireId   }),   async (req, res) => {
   const { destinataireId, objet, contenu } = req.body;
 
   // 1. Vérification du destinataire
@@ -1310,7 +1312,7 @@ router.post('/messages', async (req, res) => {
 
 // PUT /api/enseignant/messages/:messageId/lire
 // Marquer comme lu uniquement un message reçu par l'enseignant.
-router.put('/messages/:messageId/lire', async (req, res) => {
+router.put(   '/messages/:messageId/lire',   auditAccess({     action: 'READ_MESSAGE',     ressource: 'message',     getResourceId: (req) => req.params.messageId   }),   async (req, res) => {
   const { messageId } = req.params;
 
   if (!/^[1-9]\d*$/.test(messageId)) {
@@ -1361,7 +1363,7 @@ router.put('/messages/:messageId/lire', async (req, res) => {
 
 // POST /api/enseignant/autorisations
 // Créer une autorisation pour les élèves d'une classe affectée.
-router.post('/autorisations', async (req, res) => {
+router.post(   '/autorisations',   auditAccess({     action: 'CREATE_AUTORISATION',     ressource: 'autorisation'   }),   async (req, res) => {
   const {
     classeId,
     eleveIds,
@@ -1612,7 +1614,7 @@ router.get('/autorisations', async (req, res) => {
 // POST /api/enseignant/incidents
 // Signaler un incident concernant un ou plusieurs élèves
 // de ses classes affectées.
-router.post('/incidents', async (req, res) => {
+router.post(   '/incidents',   auditAccess({     action: 'CREATE_INCIDENT',     ressource: 'incident'   }),   async (req, res) => {
   const {
     eleveIds,
     dateIncident,
