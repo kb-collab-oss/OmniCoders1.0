@@ -73,4 +73,13 @@ function requireAdmin(req, res, next) {
   return next();
 }
 
-module.exports = { authenticate, requireSuperAdmin, requireAdmin };
+// 🔒 Réservé aux élèves (espace élève : /api/me/*, /api/eleves/*).
+// Pas de 2FA exigée pour l'élève (EF-04 : obligatoire pour enseignants, administration, super-admin).
+function requireEleve(req, res, next) {
+  if (!req.user || req.user.role !== 'eleve') {
+    return res.status(403).json({ error: 'Accès réservé aux élèves' });
+  }
+  return next();
+}
+
+module.exports = { authenticate, requireSuperAdmin, requireAdmin, requireEleve };
