@@ -1,0 +1,144 @@
+name: CD - Global Platform (Build, Recette, Verify & Prod)
+
+on:
+  push:
+    branches: [ develop, main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  REGISTRY: ghcr.io
+
+jobs:
+  build-and-push:
+    name: 1. Build & Push Docker Images (GHCR)
+    runs-on: ubuntu-latest
+    outputs:
+      repo_lower: ${{ steps.repo.outputs.name }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set lowercase repository name
+        id: repo
+        run: echo "name=$(echo '${{ github.repository }}' | tr '[:upper:]' '[:lower:]')" >> $GITHUB_OUTPUT
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build and push Backend
+        uses: docker/build-push-action@v6
+        with:
+          context: ./backend
+          push: true
+          tags: |
+            ${{ env.REGISTRY }}/${{ steps.repo.outputs.name }}/backend:${{ github.sha }}
+            ${{ env.REGISTRY }}/${{ steps.repo.outputs.name }}/backend:latest
+
+      - name: Build and push Frontend
+        uses: docker/build-push-action@v6
+        with:
+          context: ./frontend
+          push: true
+          tags: |
+            ${{ env.REGISTRY }}/${{ steps.repo.outputs.name }}/frontend:${{ github.sha }}
+            ${{ env.REGISTRY }}/${{ steps.repo.outputs.name }}/frontend:latest
+
+  recette-verify:
+    name: 2. Recette Deployment & Full Verification
+    needs: build-and-push
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:15-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: testpassword
+          POSTGRES_DB: educonnect
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Start Backend & Frontend containers from GHCR
+        run: |
+          docker run -d --name educonnect-backend \
+            --network host \
+            -e PORT=3000 \
+            -e DB_HOST=127.0.0.1 \
+            -e DB_PORT=5432 \
+            -e DB_USER=postgres \
+            -e DB_PASSWORD=testpassword \
+            -e DB_NAME=educonnect \
+            -e JWT_SECRET=ci_test_secret_change_me \
+            -e NODE_ENV=production \
+            -e ENABLE_TEST_ENDPOINTS=false \
+            -e DISABLE_RATE_LIMIT=false \
+            ${{ env.REGISTRY }}/${{ needs.build-and-push.outputs.repo_lower }}/backend:${{ github.sha }}
+
+          docker run -d --name educonnect-frontend \
+            -p 8080:80 \
+            ${{ env.REGISTRY }}/${{ needs.build-and-push.outputs.repo_lower }}/frontend:${{ github.sha }}
+
+      - name: Wait for Backend readiness
+        run: |
+          for i in $(seq 1 15); do
+            if curl -fsS http://127.0.0.1:3000/api/health > /dev/null; then
+              echo "Backend ready!"
+              break
+            fi
+            sleep 2
+          done
+
+      - name: Run Global CD Verification (All Modules)
+        env:
+          API_URL: http://127.0.0.1:3000
+          FRONT_URL: http://127.0.0.1:8080
+        run: |
+          chmod +x scripts/cd-verify-all.sh
+          ./scripts/cd-verify-all.sh
+
+      - name: Show logs on failure
+        if: failure()
+        run: |
+          echo "=== Backend logs ==="
+          docker logs educonnect-backend || true
+          echo "=== Frontend logs ==="
+          docker logs educonnect-frontend || true
+
+  deploy-production:
+    name: 3. Production Gate (Manual Approval)
+    needs: recette-verify
+    if: github.ref == 'refs/heads/main'
+    environment: production
+    runs-on: ubuntu-latest
+    steps:
+      - name: Production deployment placeholder
+        run: |
+          echo "Validation manuelle réussie : prêt à déployer les images ${{ env.REGISTRY }}/${{ needs.build-and-push.outputs.repo_lower }}:{backend,frontend}:${{ github.sha }}"
