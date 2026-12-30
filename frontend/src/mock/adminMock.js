@@ -128,7 +128,9 @@ export function handleAdmin(route, body, config) {
     if (!nom || !body.niveau) return { status: 422, data: { message: 'Le nom et le niveau sont obligatoires.' } };
     if (classes.some((c) => c.nom.toLowerCase() === nom.toLowerCase()))
       return { status: 409, data: { message: 'Une classe porte déjà ce nom.' } };
-    const created = { id: nextId++, nom, niveau: body.niveau, effectif: 0, professeurPrincipal: body.professeurPrincipal || '' };
+    const created = { id: nextId++, nom, niveau: body.niveau, effectif: 0, professeurPrincipal: '', enseignant_principal_id: body.enseignant_principal_id ?? null };
+    // Mêmes enseignants fictifs que schoolMock.js
+    created.professeurPrincipal = { 1: 'Nadia Mansouri', 2: 'Omar Cherif', 3: 'Samira Khelifi' }[body.enseignant_principal_id] ?? '';
     classes.push(created);
     return { status: 201, data: created };
   }

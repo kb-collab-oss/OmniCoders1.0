@@ -8,7 +8,8 @@ import { DataState, PageHeader, SelectField, classOptions } from './ui';
 const NIVEAUX = ['6e', '5e', '4e', '3e', '2nde', '1re', 'Terminale'];
 
 function NewClassForm({ onCreated, onClose }) {
-  const [values, setValues] = useState({ nom: '', niveau: NIVEAUX[0], annee_scolaire: '2026-2027', professeurPrincipal: '' });
+  const [values, setValues] = useState({ nom: '', niveau: NIVEAUX[0], annee_scolaire: '2026-2027', enseignant_principal_id: '' });
+  const teachers = useAsync(listEnseignants);
   const [errors, setErrors] = useState({});
   const [serverError, setServerError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -27,7 +28,7 @@ function NewClassForm({ onCreated, onClose }) {
     }
     setLoading(true);
     try {
-      await createClass({ ...values, nom: values.nom.trim(), professeurPrincipal: values.professeurPrincipal.trim() });
+      await createClass({ ...values, nom: values.nom.trim(), enseignant_principal_id: values.enseignant_principal_id ? Number(values.enseignant_principal_id) : null });
       onCreated();
     } catch (err) {
       setServerError(err.message);
@@ -51,12 +52,8 @@ function NewClassForm({ onCreated, onClose }) {
             </select>
           </div>
         </div>
-        <TextField
-          label="Professeur principal (facultatif)"
-          name="professeurPrincipal"
-          value={values.professeurPrincipal}
-          onChange={change}
-        />
+        <SelectField label="Professeur principal (facultatif)" name="enseignant_principal_id" id="class-principal" value={values.enseignant_principal_id}
+          onChange={change} placeholder="Aucun" options={(teachers.data?.items ?? []).map((t) => ({ value: String(t.id), label: `${t.prenom} ${t.nom}` }))} />
         <div className="form-actions">
           <button type="submit" className="btn btn-primary" disabled={loading}>
             {loading ? 'Création…' : 'Créer la classe'}

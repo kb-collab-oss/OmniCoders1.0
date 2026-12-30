@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 
@@ -121,6 +121,20 @@ describe('Élèves, parents, classes et affectations', () => {
     expect(admin.createAffectation).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole('button', { name: /Retirer Nadia Mansouri de 6A/ }));
     expect(admin.deleteAffectation).toHaveBeenCalledWith(5);
+  });
+});
+
+describe('Nouvelle classe', () => {
+  it('envoie l’identifiant du professeur principal choisi', async () => {
+    admin.createClass.mockResolvedValue({});
+    renderAt('/admin/classes');
+    await userEvent.click(await screen.findByRole('button', { name: /classe/i }));
+    await userEvent.type(screen.getByLabelText('Nom de la classe'), '6C');
+    const select = screen.getByLabelText('Professeur principal (facultatif)');
+    await waitFor(() => expect(select.options.length).toBeGreaterThan(1));
+    await userEvent.selectOptions(select, select.options[1].value);
+    await userEvent.click(select.closest('form').querySelector('[type=submit]'));
+    expect(admin.createClass).toHaveBeenCalledWith(expect.objectContaining({ nom: '6C', enseignant_principal_id: Number(select.options[1].value) }));
   });
 });
 

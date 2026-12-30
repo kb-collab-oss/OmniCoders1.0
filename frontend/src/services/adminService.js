@@ -4,7 +4,7 @@ import { ApiError } from './authService';
 function toApiError(err) {
   if (err?.response) {
     const { status, data } = err.response;
-    return new ApiError(data?.message || `Erreur ${status}`, status);
+    return new ApiError(data?.error || data?.message || `Erreur ${status}`, status);
   }
   return new ApiError('Impossible de joindre le serveur. Vérifiez votre connexion.', 0);
 }
