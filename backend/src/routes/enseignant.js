@@ -1510,7 +1510,7 @@ router.post(   '/autorisations',   auditAccess({     action: 'CREATE_AUTORISATIO
       });
     }
 
-    const date = new Date(`${dateLimite}T00:00:00.000Z`);
+   
 
     if (!isValidDateOnly(dateLimite)) {
       return res.status(400).json({
@@ -1718,7 +1718,7 @@ router.post(   '/incidents',   auditAccess({     action: 'CREATE_INCIDENT',     
     });
   }
 
-  const dateValidee = new Date(`${dateIncident}T00:00:00.000Z`);
+ 
 
   if (!isValidDateOnly(dateIncident)) {
     return res.status(400).json({
