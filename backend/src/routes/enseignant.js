@@ -221,7 +221,7 @@ router.get('/classes/:classeId/notes', async (req, res) => {
 
 // POST /api/enseignant/classes/:classeId/notes
 // Ajouter une note pour un élève de la classe.
-router.post(   '/classes/:classeId/notes',   auditAccess({     action: 'CREATE_NOTE',     ressource: 'note',     getResourceId: (req) => req.body?.eleveId   }),   async (req, res) => {
+router.post(   '/classes/:classeId/notes',   auditAccess({     action: 'CREATE_NOTE',     ressource: 'note'   }),   async (req, res) => {
   const { classeId } = req.params;
 
   const {
@@ -760,7 +760,7 @@ router.get('/classes/:classeId/absences', async (req, res) => {
 });
 // POST /api/enseignant/classes/:classeId/absences
 // Enregistrer une absence ou un retard.
-router.post(   '/classes/:classeId/absences',   auditAccess({     action: 'CREATE_ABSENCE',     ressource: 'absence',     getResourceId: (req) => req.body?.eleveId   }),   async (req, res) => {
+router.post(   '/classes/:classeId/absences',   auditAccess({     action: 'CREATE_ABSENCE',     ressource: 'absence'   }),   async (req, res) => {
   const { classeId } = req.params;
 
   const {
@@ -960,7 +960,7 @@ router.get('/classes/:classeId/devoirs', async (req, res) => {
 // POST /api/enseignant/classes/:classeId/devoirs
 router.post(   '/classes/:classeId/devoirs',   auditAccess({     action: 'CREATE_DEVOIR',     ressource: 'devoir'   }),   async (req, res) => {
   const classeId = Number(req.params.classeId);
-  const { matiereId, intitule, contenu = '', echeance = null } = req.body;
+  const {   matiereId,   intitule,   contenu = '',   echeance = null } = req.body || {};
 
   if (
     !Number.isInteger(classeId) || classeId <= 0 ||
@@ -1040,7 +1040,7 @@ router.post(   '/classes/:classeId/devoirs',   auditAccess({     action: 'CREATE
 router.put(   '/classes/:classeId/devoirs/:devoirId',   auditAccess({     action: 'UPDATE_DEVOIR',     ressource: 'devoir',     getResourceId: (req) => req.params.devoirId   }),   async (req, res) => {
   const classeId = Number(req.params.classeId);
   const devoirId = Number(req.params.devoirId);
-  const { matiereId, intitule, contenu = '', echeance = null } = req.body;
+  const {   matiereId,   intitule,   contenu = '',   echeance = null } = req.body || {};
 
   if (
     !Number.isInteger(classeId) || classeId <= 0 ||
@@ -1242,8 +1242,8 @@ router.get('/messages/envoyes', async (req, res) => {
 
 // POST /api/enseignant/messages
 // Envoyer un message à un parent autorisé ou à l'administration.
-router.post(   '/messages',   auditAccess({     action: 'SEND_MESSAGE',     ressource: 'message',     getResourceId: (req) => req.body?.destinataireId   }),   async (req, res) => {
-  const { destinataireId, objet, contenu } = req.body;
+router.post(   '/messages',   auditAccess({     action: 'SEND_MESSAGE',     ressource: 'message'   }),   async (req, res) => {
+  const { destinataireId, objet, contenu } = req.body || {};
 
   // 1. Vérification du destinataire
   if (
@@ -1445,7 +1445,7 @@ router.post(   '/autorisations',   auditAccess({     action: 'CREATE_AUTORISATIO
     titre,
     description,
     dateLimite
-  } = req.body;
+  } = req.body || {};
 
   // 1. Vérification de la classe
   if (!Number.isInteger(classeId) || classeId <= 0) {
@@ -1694,7 +1694,7 @@ router.post(   '/incidents',   auditAccess({     action: 'CREATE_INCIDENT',     
     dateIncident,
     description,
     gravite
-  } = req.body;
+  } = req.body || {};
 
   // 1. Vérifier la liste des élèves
   if (
