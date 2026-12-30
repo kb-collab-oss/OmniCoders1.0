@@ -12,17 +12,21 @@ jest.mock('../src/config/db', () => {
   };
 });
 
+// Utilisateur simulé : modifiable dans chaque test pour vérifier les accès.
+let mockAuthenticatedUser = {
+  id: 10,
+  role: 'enseignant',
+  etablissement_id: 3,
+  actif: true
+};
+
 jest.mock('../src/middleware/auth', () => {
   const actual = jest.requireActual('../src/middleware/auth');
 
   return {
     ...actual,
     authenticate: (req, res, next) => {
-      req.user = {
-        id: 10,
-        role: 'enseignant',
-        etablissement_id: 3
-      };
+      req.user = mockAuthenticatedUser;
       next();
     }
   };
@@ -97,12 +101,32 @@ const corpsDevoir = {
 };
 
 beforeEach(() => {
+  mockAuthenticatedUser = {
+    id: 10,
+    role: 'enseignant',
+    etablissement_id: 3,
+    actif: true
+  };
+
   jest.clearAllMocks();
-client.query.mockReset();
-client.release.mockReset();
+  pool.query.mockReset();
+  pool.connect.mockReset();
+  pool.connect.mockResolvedValue(client);
+  client.query.mockReset();
+  client.release.mockReset();
+
   pool.query.mockResolvedValueOnce({
     rows: [profilEnseignant]
   });
+});
+
+afterEach(() => {
+  // clearAllMocks seul ne vide pas les réponses mockResolvedValueOnce.
+  jest.clearAllMocks();
+  pool.query.mockReset();
+  pool.connect.mockReset();
+  client.query.mockReset();
+  client.release.mockReset();
 });
 
 // ======================================================
@@ -1213,4 +1237,38 @@ test('retourne une erreur si les statistiques ne peuvent pas être récupérées
   expect(response.body.error).toBe(
     'Erreur lors de la récupération des statistiques'
   );
+});
+
+
+// ======================================================
+// TESTS ACCÈS AU PROFIL ENSEIGNANT
+// ======================================================
+
+test('refuse un utilisateur dont le compte est désactivé', async () => {
+  mockAuthenticatedUser.actif = false;
+
+  // Le middleware vérifie également que le compte est actif en base.
+  pool.query.mockReset();
+  pool.query.mockResolvedValueOnce({ rows: [] });
+
+  const response = await request(app)
+    .get('/api/enseignant/dashboard');
+
+  expect(response.status).toBe(403);
+  expect(response.body.error).toBe(
+    'Profil enseignant introuvable ou compte désactivé'
+  );
+  expect(pool.query).toHaveBeenCalledTimes(1);
+});
+
+test('refuse une requête lorsque req.user est undefined', async () => {
+  mockAuthenticatedUser = undefined;
+  pool.query.mockReset();
+
+  const response = await request(app)
+    .get('/api/enseignant/dashboard');
+
+  expect(response.status).toBe(403);
+  expect(response.body.error).toBe('Accès réservé aux enseignants');
+  expect(pool.query).not.toHaveBeenCalled();
 });
