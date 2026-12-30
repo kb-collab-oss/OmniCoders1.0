@@ -1,10 +1,11 @@
+```yaml
 name: CI Tests & Build
 
 on:
   pull_request:
-    branches: [ "develop", "main" ]
+    branches: ["develop", "main"]
   push:
-    branches: [ "develop", "main" ]
+    branches: ["develop", "main"]
 
 jobs:
   test-and-build:
@@ -39,8 +40,8 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
-          cache: 'npm'
+          node-version: "20"
+          cache: "npm"
           cache-dependency-path: |
             backend/package-lock.json
             tests/package-lock.json
@@ -63,20 +64,22 @@ jobs:
         run: |
           psql -h localhost -U postgres -d ${{ env.DB_NAME }} -f database/seed.sql
 
-      - name: Installer les dépendances des Tests
+      - name: Installer les dépendances des tests racine
         run: cd tests && npm ci
 
-      - name: Lancer le serveur et les tests
+      - name: Tests unitaires Backend
+        run: cd backend && npm test -- --runInBand
+
+      - name: Lancer le serveur et les tests d'intégration
         run: |
           cd backend
-          node src/server.js & 
+          node src/server.js &
           APP_PID=$!
           sleep 5
-          
+
           cd ../tests
           npm test
-          
-          # On n'utilise plus 'docker stop' ici. Le test 503 est géré par les tests Jest.
+
           kill $APP_PID
 
       - name: Build Docker Backend
@@ -94,3 +97,4 @@ jobs:
           sleep 15
           curl -f http://localhost:8080/api/health || exit 1
           docker compose down
+```
