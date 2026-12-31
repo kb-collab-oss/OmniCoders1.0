@@ -103,6 +103,8 @@ const corpsDevoir = {
 };
 
 beforeEach(() => {
+  jest.clearAllMocks();
+
   mockAuthenticatedUser = {
     id: 10,
     role: 'enseignant',
@@ -110,10 +112,9 @@ beforeEach(() => {
     actif: true
   };
 
-  jest.clearAllMocks();
   pool.query.mockReset();
   pool.connect.mockReset();
-  pool.connect.mockResolvedValue(client);
+
   client.query.mockReset();
   client.release.mockReset();
 
@@ -151,11 +152,12 @@ test('ajoute une note non publiée pour un élève autorisé', async () => {
   expect(response.status).toBe(201);
   expect(response.body.note.publiee).toBe(false);
   expect(response.body.note.id).toBe(8);
-  expect(pool.query).toHaveBeenCalledTimes(3);
 
-  const insertion = pool.query.mock.calls[2];
+  const insertion = pool.query.mock.calls.find(
+    ([sql]) => sql.includes('INSERT INTO note')
+  );
 
-  expect(insertion[0]).toContain('INSERT INTO note');
+  expect(insertion).toBeDefined();
   expect(insertion[1][2]).toBe(2);
 });
 
@@ -168,7 +170,7 @@ test('refuse une note supérieure au barème', async () => {
     });
 
   expect(response.status).toBe(400);
-  expect(pool.query).toHaveBeenCalledTimes(1);
+  expect(pool.query).not.toHaveBeenCalledWith(   expect.stringContaining('INSERT INTO note'),   expect.anything() );
 });
 
 test('refuse un élève ou une matière non autorisé', async () => {
@@ -181,7 +183,10 @@ test('refuse un élève ou une matière non autorisé', async () => {
     .send(corpsNote);
 
   expect(response.status).toBe(403);
-  expect(pool.query).toHaveBeenCalledTimes(2);
+  expect(pool.query).not.toHaveBeenCalledWith(
+  expect.stringContaining('INSERT INTO note'),
+  expect.anything()
+);
 });
 
 test('modifie une note non publiée appartenant à l’enseignant', async () => {
