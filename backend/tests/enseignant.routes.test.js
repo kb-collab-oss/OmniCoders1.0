@@ -1245,22 +1245,17 @@ test('retourne une erreur si les statistiques ne peuvent pas être récupérées
 // ======================================================
 // TESTS ACCÈS AU PROFIL ENSEIGNANT
 // ======================================================
-
 test('refuse un utilisateur dont le compte est désactivé', async () => {
   mockAuthenticatedUser.actif = false;
 
-  // Le middleware vérifie également que le compte est actif en base.
   pool.query.mockReset();
-  pool.query.mockResolvedValueOnce({ rows: [] });
 
   const response = await request(app)
     .get('/api/enseignant/dashboard');
 
   expect(response.status).toBe(403);
-  expect(response.body.error).toBe(
-    'Profil enseignant introuvable ou compte désactivé'
-  );
-  expect(pool.query).toHaveBeenCalledTimes(1);
+  expect(response.body.error).toBe('Compte désactivé');
+  expect(pool.query).not.toHaveBeenCalled();
 });
 
 test('refuse une requête lorsque req.user est undefined', async () => {
