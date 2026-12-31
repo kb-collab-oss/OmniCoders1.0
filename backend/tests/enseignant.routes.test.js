@@ -1346,3 +1346,11 @@ test.each([
 
   expect(response.status).toBe(503);
 });
+test('refuse les élèves d’une classe non affectée', async () => {
+  pool.query.mockResolvedValueOnce({ rows: [] });
+
+  const response = await request(app)
+    .get('/api/enseignant/classes/4/eleves');
+
+  expect(response.status).toBe(403);
+});
