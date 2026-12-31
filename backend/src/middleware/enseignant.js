@@ -1,4 +1,3 @@
-
 const pool = require('../config/db');
 const logger = require('../config/logger');
 
@@ -16,11 +15,18 @@ const CODES_DB_INDISPO = [
 
 async function requireEnseignant(req, res, next) {
   // 1. Vérifier le rôle
-  if (!req.user || req.user.role !== 'enseignant') {
-    return res.status(403).json({
-      error: 'Accès réservé aux enseignants',
-    });
-  }
+if (!req.user || req.user.role !== 'enseignant') {
+  return res.status(403).json({
+    error: 'Accès réservé aux enseignants',
+  });
+}
+
+// 2. Vérifier si le compte est désactivé
+if (req.user.actif === false) {
+  return res.status(403).json({
+    error: 'Compte désactivé',
+  });
+}
 
   // 2. Vérifier les informations du JWT
   if (!req.user.id || !req.user.etablissement_id) {
