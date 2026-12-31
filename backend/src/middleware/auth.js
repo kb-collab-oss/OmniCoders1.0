@@ -1,6 +1,6 @@
-
 const jwt = require('jsonwebtoken');
 const logger = require('../config/logger');
+const pool = require('../config/db');
 
 async function authenticate(req, res, next) {
   const header = req.headers.authorization || '';
@@ -12,8 +12,7 @@ async function authenticate(req, res, next) {
     });
   }
 
-  // JWT_SECRET est vérifié au démarrage dans server.js.
-  // Ce garde-fou protège également les utilisations isolées du middleware.
+  // Vérifier la configuration JWT.
   if (!process.env.JWT_SECRET) {
     logger.error('jwt_secret_missing', {
       path: req.originalUrl,
@@ -25,46 +24,52 @@ async function authenticate(req, res, next) {
     });
   }
 
+  // Vérifier la validité du token.
   let payload;
+
   try {
-    // req.user contient : id, etablissement_id, role, email, nom, prenom
-    req.user = jwt.verify(
+    payload = jwt.verify(
       token,
       process.env.JWT_SECRET,
       { algorithms: ['HS256'] }
     );
-
-    return next();
   } catch (err) {
-    // Le client doit se reconnecter.
-    // Ne jamais journaliser le token.
     return res.status(401).json({
       error: 'Token invalide ou expiré'
     });
   }
 
+  // Vérifier que le compte existe et est actif.
   try {
     const { rows } = await pool.query(
       'SELECT actif FROM utilisateur WHERE id = $1',
       [payload.id]
     );
+
     if (rows.length === 0 || rows[0].actif === false) {
-      req.user = payload;
       return res.status(401).json({
         error: 'Compte désactivé ou introuvable',
-        code: 'ACCOUNT_DISABLED',
+        code: 'ACCOUNT_DISABLED'
       });
     }
   } catch (err) {
-    logger.error('auth_db_check_failed', { error: err.message });
-    return res.status(503).json({ error: 'Service temporairement indisponible' });
+    logger.error('auth_db_check_failed', {
+      error: err.message,
+      code: err.code
+    });
+
+    return res.status(503).json({
+      error: 'Service temporairement indisponible'
+    });
   }
 
+  // L'utilisateur est authentifié.
   req.user = payload;
+
   return next();
 }
 
-// 🔒 Réservé au super-administrateur (paramétrage établissement)
+// Réservé au super-administrateur.
 function requireSuperAdmin(req, res, next) {
   if (!req.user || req.user.role !== 'super_admin') {
     return res.status(403).json({
