@@ -2,7 +2,14 @@ const express = require('express');
 const { getRequests, approveRequest, rejectRequest } = require('../controllers/requestController');
 const { authenticate, requireAdmin } = require('../middleware/auth');
 const { auditAccess } = require('../middleware/audit');
-
+console.log('VERIFICATION ADMIN REQUESTS:', {
+  getRequests: typeof getRequests,
+  approveRequest: typeof approveRequest,
+  rejectRequest: typeof rejectRequest,
+  authenticate: typeof authenticate,
+  requireAdmin: typeof requireAdmin,
+  auditAccess: typeof auditAccess
+});
 const router = express.Router();
 
 router.get(
