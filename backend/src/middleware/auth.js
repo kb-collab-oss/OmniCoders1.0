@@ -2,7 +2,7 @@
 const jwt = require('jsonwebtoken');
 const logger = require('../config/logger');
 
-function authenticate(req, res, next) {
+async function authenticate(req, res, next) {
   const header = req.headers.authorization || '';
   const [scheme, token] = header.split(' ');
 
@@ -25,6 +25,7 @@ function authenticate(req, res, next) {
     });
   }
 
+  let payload;
   try {
     // req.user contient : id, etablissement_id, role, email, nom, prenom
     req.user = jwt.verify(
@@ -41,8 +42,29 @@ function authenticate(req, res, next) {
       error: 'Token invalide ou expiré'
     });
   }
+
+  try {
+    const { rows } = await pool.query(
+      'SELECT actif FROM utilisateur WHERE id = $1',
+      [payload.id]
+    );
+    if (rows.length === 0 || rows[0].actif === false) {
+      req.user = payload;
+      return res.status(401).json({
+        error: 'Compte désactivé ou introuvable',
+        code: 'ACCOUNT_DISABLED',
+      });
+    }
+  } catch (err) {
+    logger.error('auth_db_check_failed', { error: err.message });
+    return res.status(503).json({ error: 'Service temporairement indisponible' });
+  }
+
+  req.user = payload;
+  return next();
 }
 
+// 🔒 Réservé au super-administrateur (paramétrage établissement)
 function requireSuperAdmin(req, res, next) {
   if (!req.user || req.user.role !== 'super_admin') {
     return res.status(403).json({

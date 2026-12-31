@@ -15,6 +15,7 @@ app.use(express.json());
 app.use('/health', healthRoutes);
 app.use('/api/health', healthRoutes);
 app.use('/api/auth', authRoutes);
+app.use('/api/auth/2fa', twoFaRoutes);
 app.use('/api/admin-requests', adminRequestsRoutes);
 app.use('/api/settings', settingsRoutes);
 app.use('/api/enseignant', enseignantRoutes);
