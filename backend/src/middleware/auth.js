@@ -74,7 +74,10 @@ async function authenticate(req, res, next) {
 
 // Réservé aux administrateurs et super-administrateurs.
 function requireAdmin(req, res, next) {
-  if (!req.user || !['admin', 'super_admin'].includes(req.user.role)) {
+  if (
+    !req.user ||
+    !['admin', 'administration', 'super_admin'].includes(req.user.role)
+  ) {
     return res.status(403).json({
       error: 'Accès réservé à l’administrateur'
     });
