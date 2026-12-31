@@ -1,4 +1,3 @@
-js
 jest.mock('../src/config/db', () => ({
   query: jest.fn()
 }));
@@ -103,4 +102,4 @@ test('renvoie 503 si la base de données est indisponible', async () => {
   });
   expect(next).not.toHaveBeenCalled();
 });
-```
+
