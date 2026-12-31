@@ -1,4 +1,3 @@
-
 jest.mock('../src/config/db', () => {
   const mockClient = {
     query: jest.fn(),
