@@ -1,5 +1,4 @@
-
-const API_URL = "http://localhost:4000/api";
+const API_URL = import.meta.env.VITE_API_URL || "http://localhost:4000/api";
 
 // Fonction commune pour communiquer avec le backend
 async function requeteAPI(endpoint, options = {}, token = null) {
