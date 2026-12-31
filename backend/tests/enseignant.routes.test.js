@@ -1275,3 +1275,74 @@ test('refuse une requête lorsque req.user est undefined', async () => {
   expect(response.body.error).toBe('Accès réservé aux enseignants');
   expect(pool.query).not.toHaveBeenCalled();
 });
+// ======================================================
+// TESTS COMPLÉMENTAIRES
+// ======================================================
+test('consulte son profil', async () => {
+  const response = await request(app).get('/api/enseignant/profil');
+
+  expect(response.status).toBe(200);
+  expect(response.body.enseignant.id).toBe(2);
+});
+
+test('consulte ses classes', async () => {
+  pool.query.mockResolvedValueOnce({ rows: [{ classe_id: 3 }] });
+
+  const response = await request(app).get('/api/enseignant/classes');
+
+  expect(response.status).toBe(200);
+  expect(response.body.classes).toHaveLength(1);
+});
+
+test('refuse une note avec un corps vide', async () => {
+  const response = await request(app)
+    .post('/api/enseignant/classes/3/notes')
+    .send({});
+
+  expect(response.status).toBe(400);
+});
+
+test('accepte un message de 300 caractères', async () => {
+  pool.query.mockResolvedValueOnce({
+    rows: [{ id: 3, destinataire_id: 11 }]
+  });
+
+  const response = await request(app)
+    .post('/api/enseignant/messages')
+    .send({ destinataireId: 11, contenu: 'A'.repeat(300) });
+
+  expect(response.status).toBe(201);
+});
+
+test.each(['autorisations', 'incidents'])(
+  'refuse un élève inexistant (%s)',
+  async (ressource) => {
+    client.query.mockResolvedValue({ rows: [] });
+    const corps = ressource === 'autorisations'
+      ? corpsAutorisation
+      : corpsIncident;
+
+    const response = await request(app)
+      .post(`/api/enseignant/${ressource}`)
+      .send({ ...corps, eleveIds: [999999] });
+
+    expect(response.status).toBe(403);
+  }
+);
+
+test.each([
+  'classes',
+  'emploi-du-temps',
+  'messages/recus',
+  'messages/envoyes',
+  'autorisations',
+  'incidents'
+])('retourne 503 si la base est indisponible (%s)', async (chemin) => {
+  pool.query.mockRejectedValueOnce(
+    Object.assign(new Error('Base indisponible'), { code: 'ECONNREFUSED' })
+  );
+
+  const response = await request(app).get(`/api/enseignant/${chemin}`);
+
+  expect(response.status).toBe(503);
+});
