@@ -1,3 +1,4 @@
+
 const jwt = require('jsonwebtoken');
 const logger = require('../config/logger');
 const pool = require('../config/db');
@@ -12,7 +13,6 @@ async function authenticate(req, res, next) {
     });
   }
 
-  // Vérifier la configuration JWT.
   if (!process.env.JWT_SECRET) {
     logger.error('jwt_secret_missing', {
       path: req.originalUrl,
@@ -24,7 +24,6 @@ async function authenticate(req, res, next) {
     });
   }
 
-  // Vérifier la validité du token.
   let payload;
 
   try {
@@ -33,12 +32,12 @@ async function authenticate(req, res, next) {
       process.env.JWT_SECRET,
       { algorithms: ['HS256'] }
     );
-  }catch {
+  } catch {
     return res.status(401).json({
       error: 'Token invalide ou expiré'
     });
   }
-  // Vérifier que le compte existe et est actif.
+
   try {
     const { rows } = await pool.query(
       'SELECT actif FROM utilisateur WHERE id = $1',
@@ -62,8 +61,18 @@ async function authenticate(req, res, next) {
     });
   }
 
-  // L'utilisateur est authentifié.
   req.user = payload;
+
+  return next();
+}
+
+// Réservé aux administrateurs et super-administrateurs.
+function requireAdmin(req, res, next) {
+  if (!req.user || !['admin', 'super_admin'].includes(req.user.role)) {
+    return res.status(403).json({
+      error: 'Accès réservé à l’administrateur'
+    });
+  }
 
   return next();
 }
@@ -81,5 +90,6 @@ function requireSuperAdmin(req, res, next) {
 
 module.exports = {
   authenticate,
+  requireAdmin,
   requireSuperAdmin
 };
