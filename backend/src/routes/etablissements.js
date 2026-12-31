@@ -5,12 +5,14 @@ const {
   createEtablissement,
   getEtablissementByCode,
   listEtablissements,
+  listEtablissementsPublic,
 } = require('../controllers/etablissementController');
 
 const router = express.Router();
 
 // Public : vérifier qu'un code établissement existe (utilisé par RequestAccount.jsx)
 router.get('/verify/:code', getEtablissementByCode);
+router.get('/public/list', listEtablissementsPublic);
 
 // Super admin : créer / lister
 router.post(
@@ -19,6 +21,14 @@ router.post(
   authenticate,
   requireSuperAdmin,
   createEtablissement
+);
+
+router.post(
+  '/',
+  auditAccess({ action: 'CREATE_ETABLISSEMENT', ressource: 'etablissement' }),
+  authenticate,
+  requireSuperAdmin,
+  listEtablissements
 );
 
 router.get(
