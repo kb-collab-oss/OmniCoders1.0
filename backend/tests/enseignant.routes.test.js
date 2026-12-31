@@ -118,11 +118,12 @@ beforeEach(() => {
   client.query.mockReset();
   client.release.mockReset();
 
+  pool.connect.mockResolvedValue(client);
+
   pool.query.mockResolvedValueOnce({
     rows: [profilEnseignant]
   });
 });
-
 afterEach(() => {
   // clearAllMocks seul ne vide pas les réponses mockResolvedValueOnce.
   jest.clearAllMocks();
