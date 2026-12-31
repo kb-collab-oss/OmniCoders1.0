@@ -99,7 +99,6 @@ router.get('/classes', async (req, res) => {
     return repondreErreurServeur(res, err, 'Erreur lors de la récupération des classes');
   }
 });
-
 // GET /api/enseignant/classes/:classeId/eleves
 router.get('/classes/:classeId/eleves', async (req, res) => {
   const { classeId } = req.params;
@@ -111,6 +110,26 @@ router.get('/classes/:classeId/eleves', async (req, res) => {
   }
 
   try {
+    // Vérifier que la classe est affectée à cet enseignant
+    const autorisation = await pool.query(
+      `SELECT c.id
+       FROM classe c
+       JOIN affectation a
+         ON a.classe_id = c.id
+        AND a.annee_scolaire = c.annee_scolaire
+       WHERE a.enseignant_id = $1
+         AND c.id = $2
+         AND c.etablissement_id = $3
+       LIMIT 1`,
+      [req.enseignant.id, Number(classeId), req.enseignant.etablissement_id]
+    );
+
+    if (autorisation.rows.length === 0) {
+      return res.status(403).json({
+        error: 'Accès non autorisé à cette classe'
+      });
+    }
+
     const result = await pool.query(
       `SELECT
          e.id AS eleve_id,
@@ -148,7 +167,6 @@ router.get('/classes/:classeId/eleves', async (req, res) => {
     return repondreErreurServeur(res, err, 'Erreur lors de la récupération des élèves');
   }
 });
-
 // GET /api/enseignant/classes/:classeId/notes?periodeId=4
 router.get('/classes/:classeId/notes', async (req, res) => {
   const { classeId } = req.params;
