@@ -110,7 +110,6 @@ router.get('/classes/:classeId/eleves', async (req, res) => {
   }
 
   try {
-    // Vérifier que la classe est affectée à cet enseignant
     const autorisation = await pool.query(
       `SELECT c.id
        FROM classe c
@@ -159,25 +158,7 @@ router.get('/classes/:classeId/eleves', async (req, res) => {
       message: 'Élèves récupérés avec succès',
       eleves: result.rows
     });
-  }
-      const autorisation = await pool.query(
-      `SELECT c.id
-       FROM classe c
-       JOIN affectation a
-         ON a.classe_id = c.id
-        AND a.annee_scolaire = c.annee_scolaire
-       WHERE a.enseignant_id = $1
-         AND c.id = $2
-         AND c.etablissement_id = $3
-       LIMIT 1`,
-      [req.enseignant.id, Number(classeId), req.enseignant.etablissement_id]
-    );
-
-    if (autorisation.rows.length === 0) {
-      return res.status(403).json({
-        error: 'Accès non autorisé à cette classe'
-      });
-    }catch (err) {
+  } catch (err) {
     logger.error('Erreur récupération élèves enseignant', {
       error: err.message,
       code: err.code
