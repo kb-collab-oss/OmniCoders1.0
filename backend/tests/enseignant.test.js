@@ -1,5 +1,6 @@
 jest.mock('../src/config/db', () => ({
-  query: jest.fn()
+  query: jest.fn(),
+  connect: jest.fn()
 }));
 
 const pool = require('../src/config/db');
@@ -14,6 +15,8 @@ function creerResponse() {
 
 afterEach(() => {
   jest.clearAllMocks();
+  pool.query.mockReset();
+  pool.connect.mockReset();
 });
 
 test('refuse un utilisateur qui n’est pas enseignant', async () => {
@@ -28,6 +31,40 @@ test('refuse un utilisateur qui n’est pas enseignant', async () => {
   expect(next).not.toHaveBeenCalled();
 });
 
+test('refuse un utilisateur sans JWT', async () => {
+  const req = {};
+  const res = creerResponse();
+  const next = jest.fn();
+
+  await requireEnseignant(req, res, next);
+
+  expect(res.status).toHaveBeenCalledWith(403);
+  expect(pool.query).not.toHaveBeenCalled();
+  expect(next).not.toHaveBeenCalled();
+});
+
+test('refuse un enseignant dont le compte est désactivé dans le JWT', async () => {
+  const req = {
+    user: {
+      id: 1,
+      role: 'enseignant',
+      etablissement_id: 2,
+      actif: false
+    }
+  };
+  const res = creerResponse();
+  const next = jest.fn();
+
+  await requireEnseignant(req, res, next);
+
+  expect(res.status).toHaveBeenCalledWith(403);
+  expect(res.json).toHaveBeenCalledWith({
+    error: 'Compte désactivé'
+  });
+  expect(pool.query).not.toHaveBeenCalled();
+  expect(next).not.toHaveBeenCalled();
+});
+
 test('refuse un JWT sans établissement', async () => {
   const req = { user: { id: 1, role: 'enseignant' } };
   const res = creerResponse();
@@ -37,6 +74,7 @@ test('refuse un JWT sans établissement', async () => {
 
   expect(res.status).toHaveBeenCalledWith(403);
   expect(pool.query).not.toHaveBeenCalled();
+  expect(next).not.toHaveBeenCalled();
 });
 
 test('autorise un enseignant actif avec un profil existant', async () => {
@@ -102,4 +140,3 @@ test('renvoie 503 si la base de données est indisponible', async () => {
   });
   expect(next).not.toHaveBeenCalled();
 });
-
