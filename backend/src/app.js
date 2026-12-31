@@ -5,6 +5,7 @@ const healthRoutes = require('./routes/health');
 const authRoutes = require('./routes/auth');
 const twoFaRoutes = require('./routes/2fa');
 const adminRequestsRoutes = require('./routes/admin-requests');
+const requestsRoutes = require('./routes/requests');
 const settingsRoutes = require('./routes/settings');
 const enseignantRoutes = require('./routes/enseignant');
 
@@ -18,6 +19,7 @@ app.use('/api/health', healthRoutes);
 app.use('/api/auth', authRoutes);
 app.use('/api/auth/2fa', twoFaRoutes);
 app.use('/api/admin-requests', adminRequestsRoutes);
+app.use('/api/requests', requestsRoutes);
 app.use('/api/settings', settingsRoutes);
 app.use('/api/enseignant', enseignantRoutes);
 
