@@ -40,7 +40,7 @@ async function authenticate(req, res, next) {
 
   try {
     const { rows } = await pool.query(
-      'SELECT actif FROM utilisateur WHERE id = $1',
+      'SELECT actif, double_auth FROM utilisateur WHERE id = $1',
       [payload.id]
     );
 
@@ -61,7 +61,7 @@ async function authenticate(req, res, next) {
     });
   }
 
-  req.user = payload;
+  req.user = {   ...payload,   double_auth: rows[0].double_auth };
 
   return next();
 }
@@ -82,6 +82,13 @@ function requireSuperAdmin(req, res, next) {
   if (!req.user || req.user.role !== 'super_admin') {
     return res.status(403).json({
       error: 'Accès réservé au super-administrateur'
+    });
+  }
+
+  if (req.user.double_auth === false) {
+    return res.status(403).json({
+      error: 'La double authentification est obligatoire',
+      code: '2FA_REQUIRED'
     });
   }
 
