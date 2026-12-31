@@ -966,7 +966,8 @@ router.post(   '/classes/:classeId/devoirs',   auditAccess({     action: 'CREATE
     !Number.isInteger(classeId) || classeId <= 0 ||
     !Number.isInteger(Number(matiereId)) || Number(matiereId) <= 0 ||
     typeof intitule !== 'string' || !intitule.trim() ||
-    typeof contenu !== 'string' || contenu.trim().length > 200 || contenu.trim().length > 200
+    typeof contenu !== 'string' || contenu.trim().length > 200 
+    
   ) {
     return res.status(400).json({ error: 'Données du devoir invalides ou incomplètes' });
   }
@@ -1047,7 +1048,7 @@ router.put(   '/classes/:classeId/devoirs/:devoirId',   auditAccess({     action
     !Number.isInteger(devoirId) || devoirId <= 0 ||
     !Number.isInteger(Number(matiereId)) || Number(matiereId) <= 0 ||
     typeof intitule !== 'string' || !intitule.trim() ||
-    typeof contenu !== 'string' || contenu.trim().length > 200 || contenu.trim().length > 200
+    typeof contenu !== 'string' || contenu.trim().length > 200 
   ) {
     return res.status(400).json({ error: 'Données du devoir invalides ou incomplètes' });
   }
@@ -1256,8 +1257,8 @@ router.post(   '/messages',   auditAccess({     action: 'SEND_MESSAGE',     ress
   }
 
   // 2. Vérification du contenu
-  if (
-    typeof contenu !== 'string' || contenu.trim().length > 200 || contenu.trim().length > 200 ||
+   if (
+    typeof contenu !== 'string' ||
     !contenu.trim()
   ) {
     return res.status(400).json({
