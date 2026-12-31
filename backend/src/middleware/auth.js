@@ -33,12 +33,11 @@ async function authenticate(req, res, next) {
       process.env.JWT_SECRET,
       { algorithms: ['HS256'] }
     );
-  } catch (err) {
+  }catch {
     return res.status(401).json({
       error: 'Token invalide ou expiré'
     });
   }
-
   // Vérifier que le compte existe et est actif.
   try {
     const { rows } = await pool.query(
