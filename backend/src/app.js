@@ -3,6 +3,7 @@ const cors = require('cors');
 
 const healthRoutes = require('./routes/health');
 const authRoutes = require('./routes/auth');
+const twoFaRoutes = require('./routes/2fa');
 const adminRequestsRoutes = require('./routes/admin-requests');
 const settingsRoutes = require('./routes/settings');
 const enseignantRoutes = require('./routes/enseignant');
