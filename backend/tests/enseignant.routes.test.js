@@ -1,3 +1,6 @@
+jest.mock('../src/middleware/audit', () => ({
+  auditAccess: jest.fn(() => (req, res, next) => next())
+}));
 jest.mock('../src/config/db', () => {
   const mockClient = {
     query: jest.fn(),
