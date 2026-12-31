@@ -1,4 +1,3 @@
-
 const jwt = require('jsonwebtoken');
 const logger = require('../config/logger');
 const pool = require('../config/db');
@@ -38,11 +37,15 @@ async function authenticate(req, res, next) {
     });
   }
 
+  let rows;
+
   try {
-    const { rows } = await pool.query(
+    const result = await pool.query(
       'SELECT actif, double_auth FROM utilisateur WHERE id = $1',
       [payload.id]
     );
+
+    rows = result.rows;
 
     if (rows.length === 0 || rows[0].actif === false) {
       return res.status(401).json({
@@ -61,7 +64,10 @@ async function authenticate(req, res, next) {
     });
   }
 
-  req.user = {   ...payload,   double_auth: rows[0].double_auth };
+  req.user = {
+    ...payload,
+    double_auth: rows[0].double_auth
+  };
 
   return next();
 }
