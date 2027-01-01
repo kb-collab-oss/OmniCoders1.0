@@ -32,12 +32,12 @@ import {
 } from 'react-icons/fa';
 import toast from 'react-hot-toast';
 import api from '../api';
-import {
-  DESTINATAIRES_ECOLE,
-  MOTIFS_RAPIDES,
-  buildInitialAutorisations,
-  buildInitialConversations,
-} from './parentDemoData';
+const MOTIFS_RAPIDES = [
+  'Rendez-vous médical',
+  'Maladie / repos à domicile',
+  'Raison familiale',
+  'Retard de transport',
+];
 import './parent.css';
 
 const JOURS_SEMAINE = ['Dimanche', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi'];
@@ -125,11 +125,6 @@ function getTodaySchoolDay() {
   return JOURS_SEMAINE.includes(today) ? today : JOURS_SEMAINE[0];
 }
 
-function addDaysIso(offsetDays) {
-  const d = new Date();
-  d.setDate(d.getDate() + offsetDays);
-  return d.toISOString();
-}
 
 function escapeHtml(str) {
   return String(str ?? '')
@@ -147,315 +142,236 @@ function formatFileSize(bytes) {
   return `${(bytes / (1024 * 1024)).toFixed(1).replace('.', ',')} Mo`;
 }
 
-// --- Builders locaux d'aperçu (en attendant les routes API dédiées) ---
-function buildInitialEmploiDuTemps(child) {
-  const cls = child?.classe || 'Classe';
-  return [
-    // Dimanche
-    {
-      id: `${child.id}-edt-1`,
-      jour: 'Dimanche',
-      heure_debut: '08:00',
-      heure_fin: '09:30',
-      type_seance: 'Cours',
-      matiere: 'Mathématiques',
-      enseignant: 'M. Benali',
-      salle: 'S104',
-      statut: 'normal',
-      note_changement: '',
-    },
-    {
-      id: `${child.id}-edt-2`,
-      jour: 'Dimanche',
-      heure_debut: '09:40',
-      heure_fin: '11:10',
-      type_seance: 'TP',
-      matiere: 'Physique-Chimie',
-      enseignant: 'Mme Kaci',
-      salle: 'Labo B2',
-      statut: 'deplace',
-      note_changement: `Déplacé en Labo B2 (${cls})`,
-    },
-    {
-      id: `${child.id}-edt-3`,
-      jour: 'Dimanche',
-      heure_debut: '13:00',
-      heure_fin: '14:30',
-      type_seance: 'TD',
-      matiere: 'Langue Française',
-      enseignant: 'Mme Haddad',
-      salle: 'S202',
-      statut: 'normal',
-      note_changement: '',
-    },
-    // Lundi
-    {
-      id: `${child.id}-edt-4`,
-      jour: 'Lundi',
-      heure_debut: '08:00',
-      heure_fin: '09:30',
-      type_seance: 'Cours',
-      matiere: 'Histoire-Géo',
-      enseignant: 'M. Mansouri',
-      salle: 'S108',
-      statut: 'annule',
-      note_changement: 'Enseignant absent',
-    },
-    {
-      id: `${child.id}-edt-5`,
-      jour: 'Lundi',
-      heure_debut: '09:40',
-      heure_fin: '11:10',
-      type_seance: 'TP',
-      matiere: 'Sciences Nat.',
-      enseignant: 'Mme Saidi',
-      salle: 'Labo SVT',
-      statut: 'normal',
-      note_changement: '',
-    },
-    {
-      id: `${child.id}-edt-6`,
-      jour: 'Lundi',
-      heure_debut: '14:40',
-      heure_fin: '16:10',
-      type_seance: 'TD',
-      matiere: 'Mathématiques',
-      enseignant: 'M. Benali',
-      salle: 'S104',
-      statut: 'normal',
-      note_changement: '',
-    },
-    // Mardi
-    {
-      id: `${child.id}-edt-7`,
-      jour: 'Mardi',
-      heure_debut: '08:00',
-      heure_fin: '09:30',
-      type_seance: 'Cours',
-      matiere: 'Mathématiques',
-      enseignant: 'M. Benali',
-      salle: 'S104',
-      statut: 'normal',
-      note_changement: '',
-    },
-    {
-      id: `${child.id}-edt-8`,
-      jour: 'Mardi',
-      heure_debut: '09:40',
-      heure_fin: '11:10',
-      type_seance: 'TD',
-      matiere: 'Anglais',
-      enseignant: 'Mme Toumi',
-      salle: 'S205',
-      statut: 'remplace',
-      note_changement: 'Assuré par M. Amrani',
-    },
-    {
-      id: `${child.id}-edt-9`,
-      jour: 'Mardi',
-      heure_debut: '13:00',
-      heure_fin: '14:30',
-      type_seance: 'Cours',
-      matiere: 'Langue Arabe',
-      enseignant: 'M. Boudiaf',
-      salle: 'S101',
-      statut: 'normal',
-      note_changement: '',
-    },
-    // Mercredi
-    {
-      id: `${child.id}-edt-10`,
-      jour: 'Mercredi',
-      heure_debut: '08:00',
-      heure_fin: '09:30',
-      type_seance: 'TP',
-      matiere: 'Informatique',
-      enseignant: 'M. Cherif',
-      salle: 'Info 2',
-      statut: 'normal',
-      note_changement: '',
-    },
-    {
-      id: `${child.id}-edt-11`,
-      jour: 'Mercredi',
-      heure_debut: '11:20',
-      heure_fin: '12:50',
-      type_seance: 'Cours',
-      matiere: 'Physique-Chimie',
-      enseignant: 'Mme Kaci',
-      salle: 'S110',
-      statut: 'normal',
-      note_changement: '',
-    },
-    // Jeudi
-    {
-      id: `${child.id}-edt-12`,
-      jour: 'Jeudi',
-      heure_debut: '08:00',
-      heure_fin: '09:30',
-      type_seance: 'TP',
-      matiere: 'Éducation Phys.',
-      enseignant: 'M. Ziani',
-      salle: 'Terrain A',
-      statut: 'normal',
-      note_changement: '',
-    },
-    {
-      id: `${child.id}-edt-13`,
-      jour: 'Jeudi',
-      heure_debut: '09:40',
-      heure_fin: '11:10',
-      type_seance: 'Cours',
-      matiere: 'Langue Française',
-      enseignant: 'Mme Haddad',
-      salle: 'S202',
-      statut: 'normal',
-      note_changement: '',
-    },
-    {
-      id: `${child.id}-edt-14`,
-      jour: 'Jeudi',
-      heure_debut: '13:00',
-      heure_fin: '14:30',
-      type_seance: 'TD',
-      matiere: 'Langue Arabe',
-      enseignant: 'M. Boudiaf',
-      salle: 'S101',
-      statut: 'normal',
-      note_changement: '',
-    },
-  ];
+// --- Normalisation des réponses API (/api/parent/*) ---
+const GRAVITE_LABELS = {
+  faible: 'Faible',
+  moyenne: 'Moyenne',
+  grave: 'Grave',
+};
+
+const ALL_WEEK_DAYS = [
+  'Dimanche',
+  'Lundi',
+  'Mardi',
+  'Mercredi',
+  'Jeudi',
+  'Vendredi',
+  'Samedi',
+];
+
+function capitalizeFirst(str) {
+  if (!str) return '';
+  return str.charAt(0).toUpperCase() + str.slice(1).toLowerCase();
 }
 
-function buildInitialDevoirs(child) {
-  return [
-    {
-      id: `${child.id}-dev-1`,
-      matiere: 'Mathématiques',
-      titre: 'Exercices n°12 à 15 p. 84 (Fonctions et variations)',
-      enseignant: 'M. Benali',
-      date_echeance: addDaysIso(1),
-    },
-    {
-      id: `${child.id}-dev-2`,
-      matiere: 'Physique-Chimie',
-      titre: 'Préparer le compte-rendu du TP sur les circuits électriques',
-      enseignant: 'Mme Kaci',
-      date_echeance: addDaysIso(3),
-    },
-    {
-      id: `${child.id}-dev-3`,
-      matiere: 'Langue Française',
-      titre: 'Rédaction : synthèse de texte (chapitre 4)',
-      enseignant: 'Mme Haddad',
-      date_echeance: addDaysIso(5),
-    },
-    {
-      id: `${child.id}-dev-4`,
-      matiere: 'Histoire-Géographie',
-      titre: 'Révision de la carte et frise chronologique pour l’interrogation',
-      enseignant: 'M. Mansouri',
-      date_echeance: addDaysIso(7),
-    },
-  ];
+function formatTimeHHMM(raw) {
+  if (!raw) return '';
+  return String(raw).slice(0, 5);
 }
 
-function buildInitialVieScolaire(child) {
-  return [
-    {
-      id: `${child.id}-vs-1`,
-      type: 'recompense',
-      titre: 'Encouragements du conseil de classe',
-      description: `Participation active en classe et progression régulière pour ${child.prenom}.`,
-      date_evenement: addDaysIso(-12),
-      lieu: 'Conseil de classe',
-      auteur: 'Direction pédagogique',
-      decision: 'Mention Tableau d’encouragements',
-    },
-    {
-      id: `${child.id}-vs-2`,
-      type: 'incident',
-      titre: 'Oubli répété de matériel scolaire',
-      description: 'Cahier d’exercices non apporté lors de deux séances consécutives.',
-      date_evenement: addDaysIso(-5),
-      lieu: 'Salle 104',
-      auteur: 'M. Benali',
-      decision: 'Rappel oral — aucun point retiré',
-    },
-    {
-      id: `${child.id}-vs-3`,
-      type: 'sanction',
-      titre: 'Avertissement de conduite',
-      description: 'Bavardages persistants malgré plusieurs remarques en cours.',
-      date_evenement: addDaysIso(-20),
-      lieu: 'Salle 202',
-      auteur: 'Vie scolaire (validé par la direction)',
-      decision: 'Devoir supplémentaire encadré (1h)',
-    },
-  ];
+function getFileBasename(rawPath) {
+  if (!rawPath) return '';
+  const parts = String(rawPath).split(/[\\/]/);
+  return parts[parts.length - 1] || '';
+}
+
+function isDatePast(iso) {
+  if (!iso) return false;
+  const datePart = String(iso).slice(0, 10);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(datePart);
+  const target = match
+    ? new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]))
+    : new Date(iso);
+  if (Number.isNaN(target.getTime())) return false;
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  target.setHours(0, 0, 0, 0);
+  return target < today;
+}
+
+function normalizeEdtItem(row) {
+  const enseignant = `${row.enseignant_prenom || ''} ${row.enseignant_nom || ''}`.trim();
+  return {
+    id: row.id,
+    jour: capitalizeFirst(row.jour),
+    heure_debut: formatTimeHHMM(row.heure_debut),
+    heure_fin: formatTimeHHMM(row.heure_fin),
+    type_seance: 'Cours',
+    matiere: row.matiere || 'Matière',
+    enseignant: enseignant || 'Enseignant',
+    salle: row.salle || '—',
+    statut: 'normal',
+    note_changement:
+      row.recurrence && row.recurrence !== 'hebdomadaire' ? row.recurrence : '',
+  };
+}
+
+function normalizeDevoirItem(row) {
+  const enseignant = `${row.enseignant_prenom || ''} ${row.enseignant_nom || ''}`.trim();
+  return {
+    id: row.id,
+    matiere: row.matiere || 'Autre',
+    titre: row.intitule || 'Devoir',
+    contenu: row.contenu || '',
+    enseignant: enseignant || 'Enseignant',
+    date_echeance: row.echeance || null,
+  };
+}
+
+function normalizeIncidentItem(row) {
+  const graviteLabel = row.gravite ? GRAVITE_LABELS[row.gravite] || row.gravite : null;
+  let titre = VIE_SCOLAIRE_LABELS[row.type] || 'Signalement';
+  if (row.type === 'recompense') {
+    titre = 'Récompense / Encouragement';
+  } else if (graviteLabel) {
+    titre = `${VIE_SCOLAIRE_LABELS[row.type] || 'Signalement'} — Gravité ${graviteLabel.toLowerCase()}`;
+  }
+  return {
+    id: row.id,
+    type: row.type || 'incident',
+    titre,
+    description: row.description || '',
+    date_evenement: row.date_incident,
+    auteur: row.declarant || 'Établissement',
+    gravite: graviteLabel,
+  };
+}
+
+function mapAutorisationStatut(reponse) {
+  if (reponse === 'accord') return 'signee';
+  if (reponse === 'refus') return 'refusee';
+  return 'a_signer';
+}
+
+function normalizeAutorisationItem(row) {
+  const statut = mapAutorisationStatut(row.reponse);
+  return {
+    id: row.id,
+    titre: row.titre,
+    categorie: row.createur ? `Émise par ${row.createur}` : 'Autorisation',
+    date_evenement: null,
+    date_limite: row.date_limite || null,
+    description: row.description || '',
+    statut,
+    date_decision: row.date_signature || null,
+    expiree: statut === 'a_signer' && isDatePast(row.date_limite),
+  };
+}
+
+function normalizeCirculaireItem(row) {
+  const emetteur = row.expediteur_nom || row.expediteur_email || 'Administration';
+  return {
+    id: row.id,
+    titre: row.objet || 'Circulaire de l’établissement',
+    cible:
+      row.expediteur_role === 'administration' ? 'Administration' : 'Équipe éducative',
+    emetteur,
+    date_publication: row.date_envoi,
+    urgente: /urgent/i.test(row.objet || ''),
+    contenu: row.contenu || '',
+    lu: Boolean(row.lu),
+    date_accuse_lecture: row.date_lecture || null,
+  };
+}
+
+function normalizeThreadSubject(rawObjet) {
+  return String(rawObjet || '')
+    .replace(/^(re\s*:\s*)+/i, '')
+    .trim()
+    .toLowerCase();
+}
+
+function roleServiceLabel(role) {
+  if (role === 'administration') return 'Administration / Vie scolaire';
+  if (role === 'enseignant') return 'Équipe pédagogique';
+  return 'Établissement';
+}
+
+function buildConversationsFromMessages(recus, envoyes, parentFullName) {
+  const map = new Map();
+
+  function ensureThread(interlocuteurId, interlocuteurNom, interlocuteurRole, rawObjet) {
+    const cleanSubject = String(rawObjet || '').replace(/^(re\s*:\s*)+/i, '').trim();
+    const subjectKey = normalizeThreadSubject(rawObjet) || '__sans_objet__';
+    const key = `${interlocuteurId}::${subjectKey}`;
+    if (!map.has(key)) {
+      map.set(key, {
+        id: key,
+        interlocuteurId,
+        destinataire: interlocuteurNom || 'Établissement',
+        service: roleServiceLabel(interlocuteurRole),
+        objet: cleanSubject || 'Message sans objet',
+        nonLu: false,
+        unreadMessageIds: [],
+        messages: [],
+        lastDate: 0,
+      });
+    }
+    return map.get(key);
+  }
+
+  (Array.isArray(recus) ? recus : []).forEach((m) => {
+    const thread = ensureThread(
+      m.expediteur_id,
+      m.expediteur_nom || m.expediteur_email,
+      m.expediteur_role,
+      m.objet
+    );
+    const ts = new Date(m.date_envoi).getTime() || 0;
+    if (ts > thread.lastDate) thread.lastDate = ts;
+    if (!m.lu) {
+      thread.nonLu = true;
+      thread.unreadMessageIds.push(m.id);
+    }
+    thread.messages.push({
+      id: `in-${m.id}`,
+      rawId: m.id,
+      expediteur: 'ecole',
+      auteur: m.expediteur_nom || m.expediteur_email || 'Établissement',
+      date: m.date_envoi,
+      contenu: m.contenu,
+    });
+  });
+
+  (Array.isArray(envoyes) ? envoyes : []).forEach((m) => {
+    const thread = ensureThread(
+      m.destinataire_id,
+      m.destinataire_nom || m.destinataire_email,
+      m.destinataire_role,
+      m.objet
+    );
+    const ts = new Date(m.date_envoi).getTime() || 0;
+    if (ts > thread.lastDate) thread.lastDate = ts;
+    thread.messages.push({
+      id: `out-${m.id}`,
+      rawId: m.id,
+      expediteur: 'parent',
+      auteur: parentFullName || 'Parent',
+      date: m.date_envoi,
+      contenu: m.contenu,
+    });
+  });
+
+  return Array.from(map.values())
+    .map((t) => ({
+      ...t,
+      messages: t.messages.sort(
+        (a, b) => (new Date(a.date).getTime() || 0) - (new Date(b.date).getTime() || 0)
+      ),
+    }))
+    .sort((a, b) => b.lastDate - a.lastDate);
 }
 
 function buildInitialBulletins(child) {
   return [
     {
-      id: `${child.id}-bul-t1`,
-      periode: 'Trimestre 1',
-      annee: '2026-2027',
-      statut: 'valide',
-      date_publication: addDaysIso(-14),
-      mention: 'Tableau d’honneur',
-      appreciation_generale: `Très bon premier trimestre pour ${child.prenom}. Travail sérieux et attitude positive.`,
-    },
-    {
-      id: `${child.id}-bul-t2`,
-      periode: 'Trimestre 2',
+      id: `${child.id}-bul-provisoire`,
+      periode: 'Relevé provisoire',
       annee: '2026-2027',
       statut: 'en_cours',
       date_publication: null,
       mention: null,
-      appreciation_generale:
-        'Période en cours — relevé provisoire généré à partir des notes publiées.',
-    },
-  ];
-}
-
-function buildInitialCirculaires(child) {
-  const cls = child?.classe || 'Classe';
-  return [
-    {
-      id: `${child.id}-circ-1`,
-      titre: 'Réunion parents-professeurs du 2e trimestre',
-      cible: `Classe ${cls}`,
-      emetteur: 'Direction pédagogique',
-      date_publication: addDaysIso(-2),
-      urgente: true,
-      contenu: `Les rencontres individuelles auront lieu samedi prochain de 09h00 à 12h30. Merci de confirmer la lecture de cette circulaire pour faciliter l’organisation des créneaux pour ${child.prenom}.`,
-      lu: false,
-      date_accuse_lecture: null,
-    },
-    {
-      id: `${child.id}-circ-2`,
-      titre: 'Calendrier des compositions trimestrielles',
-      cible: 'Tout l’établissement',
-      emetteur: 'Administration',
-      date_publication: addDaysIso(-6),
-      urgente: false,
-      contenu:
-        'Les épreuves communes débuteront le dimanche 18. Les élèves devront se présenter 15 minutes avant le début de chaque épreuve munis de leur matériel.',
-      lu: false,
-      date_accuse_lecture: null,
-    },
-    {
-      id: `${child.id}-circ-3`,
-      titre: 'Rappel des horaires d’ouverture du portail',
-      cible: 'Tout l’établissement',
-      emetteur: 'Vie scolaire',
-      date_publication: addDaysIso(-18),
-      urgente: false,
-      contenu:
-        'Le portail ouvre à 07h45 le matin et à 12h45 l’après-midi. Tout retard supérieur à 10 minutes fait l’objet d’un passage obligatoire au bureau de la vie scolaire.',
-      lu: true,
-      date_accuse_lecture: addDaysIso(-16),
+      appreciation_generale: `Relevé généré automatiquement à partir des notes publiées pour ${child.prenom}.`,
     },
   ];
 }
@@ -480,6 +396,7 @@ function formatDate(iso, withTime = false) {
 }
 
 function getDeadlineBadge(iso) {
+  if (!iso) return { label: 'Sans échéance', variant: 'neutral' };
   const target = new Date(iso);
   if (Number.isNaN(target.getTime())) return { label: '—', variant: 'neutral' };
   const today = new Date();
@@ -797,26 +714,35 @@ export default function ParentApp({ onLogout }) {
   const [notifOpen, setNotifOpen] = useState(false);
   const notifRef = useRef(null);
 
-  // --- Modules aperçu local (en attente d'API) ---
+  // --- Données scolaires & communication temps réel (API /api/parent/*) ---
   const [autorisationsByChild, setAutorisationsByChild] = useState({});
-  const [conversationsByChild, setConversationsByChild] = useState({});
-  const [circulairesByChild, setCirculairesByChild] = useState({});
   const [edtByChild, setEdtByChild] = useState({});
   const [devoirsByChild, setDevoirsByChild] = useState({});
   const [vieScolaireByChild, setVieScolaireByChild] = useState({});
   const [bulletinsByChild, setBulletinsByChild] = useState({});
 
+  const [destinataires, setDestinataires] = useState([]);
+  const [messagesRecus, setMessagesRecus] = useState([]);
+  const [messagesEnvoyes, setMessagesEnvoyes] = useState([]);
+  const [circulaires, setCirculaires] = useState([]);
+  const [loadingComm, setLoadingComm] = useState(false);
+
   const [activeConvId, setActiveConvId] = useState(null);
   const [replyText, setReplyText] = useState('');
+  const [sendingMessage, setSendingMessage] = useState(false);
+  const [ackCircId, setAckCircId] = useState(null);
   const [composeOpen, setComposeOpen] = useState(false);
-  const [newMsgRecipient, setNewMsgRecipient] = useState(DESTINATAIRES_ECOLE[0].value);
+  const [newMsgRecipient, setNewMsgRecipient] = useState('');
   const [newMsgSubject, setNewMsgSubject] = useState('');
   const [newMsgBody, setNewMsgBody] = useState('');
 
-  // --- Modale de signature d'autorisation ---
+  // --- Modale de signature d'autorisation & téléchargement justificatif ---
   const [signTarget, setSignTarget] = useState(null);
   const [signDecision, setSignDecision] = useState('signee');
   const [signConsent, setSignConsent] = useState(false);
+  const [signingAuth, setSigningAuth] = useState(false);
+  const [signForbidden, setSignForbidden] = useState(false);
+  const [downloadingJustifId, setDownloadingJustifId] = useState(null);
   const modalConfirmRef = useRef(null);
   const lastFocusRef = useRef(null);
 
@@ -849,11 +775,50 @@ export default function ParentApp({ onLogout }) {
     }
   }
 
+  // 1b. Charger la messagerie, les circulaires et les destinataires autorisés
+  async function loadCommunication(signal) {
+    setLoadingComm(true);
+    try {
+      const [destRes, recRes, envRes, circRes] = await Promise.all([
+        api.get('/parent/destinataires'),
+        api.get('/parent/messages/recus', { params: { circulaire: 'false' } }),
+        api.get('/parent/messages/envoyes'),
+        api.get('/parent/circulaires'),
+      ]);
+      if (signal?.cancelled) return;
+
+      const destList = Array.isArray(destRes.data) ? destRes.data : [];
+      setDestinataires(destList);
+      setNewMsgRecipient((prev) => {
+        if (prev && destList.some((d) => String(d.id) === String(prev))) return prev;
+        return destList.length > 0 ? String(destList[0].id) : '';
+      });
+      setMessagesRecus(Array.isArray(recRes.data) ? recRes.data : []);
+      setMessagesEnvoyes(Array.isArray(envRes.data) ? envRes.data : []);
+      setCirculaires(
+        (Array.isArray(circRes.data) ? circRes.data : []).map(normalizeCirculaireItem)
+      );
+    } catch (err) {
+      if (signal?.cancelled) return;
+      const msg =
+        err.response?.data?.error ||
+        'Impossible de charger la messagerie et les circulaires.';
+      toast.error(msg);
+    } finally {
+      if (!signal?.cancelled) setLoadingComm(false);
+    }
+  }
+
   useEffect(() => {
+    const signal = { cancelled: false };
     loadChildren();
+    loadCommunication(signal);
+    return () => {
+      signal.cancelled = true;
+    };
   }, []);
 
-  // 2. Charger notes + absences de l'enfant actif
+  // 2. Charger toutes les données scolaires de l'enfant actif
   async function loadChildDetails(eleveId, signal) {
     setLoadingData(true);
     setDataError('');
@@ -864,15 +829,41 @@ export default function ParentApp({ onLogout }) {
     setDevoirMatiereFilter('all');
     setVieScolaireFilter('all');
     setJustifyForbidden(false);
+    setSignForbidden(false);
 
     try {
-      const [nRes, aRes] = await Promise.all([
+      const [nRes, aRes, dRes, edtRes, authRes, incRes] = await Promise.all([
         api.get(`/parent/eleves/${eleveId}/notes`),
         api.get(`/parent/eleves/${eleveId}/absences`),
+        api.get(`/parent/eleves/${eleveId}/devoirs`),
+        api.get(`/parent/eleves/${eleveId}/emploi-du-temps`),
+        api.get(`/parent/eleves/${eleveId}/autorisations`),
+        api.get(`/parent/eleves/${eleveId}/incidents`),
       ]);
       if (signal?.cancelled) return;
+
       setNotes(Array.isArray(nRes.data) ? nRes.data : []);
       setAbsences(Array.isArray(aRes.data) ? aRes.data : []);
+      setDevoirsByChild((prev) => ({
+        ...prev,
+        [eleveId]: (Array.isArray(dRes.data) ? dRes.data : []).map(normalizeDevoirItem),
+      }));
+      setEdtByChild((prev) => ({
+        ...prev,
+        [eleveId]: (Array.isArray(edtRes.data) ? edtRes.data : []).map(normalizeEdtItem),
+      }));
+      setAutorisationsByChild((prev) => ({
+        ...prev,
+        [eleveId]: (Array.isArray(authRes.data) ? authRes.data : []).map(
+          normalizeAutorisationItem
+        ),
+      }));
+      setVieScolaireByChild((prev) => ({
+        ...prev,
+        [eleveId]: (Array.isArray(incRes.data) ? incRes.data : []).map(
+          normalizeIncidentItem
+        ),
+      }));
     } catch (err) {
       if (signal?.cancelled) return;
       const msg =
@@ -894,46 +885,14 @@ export default function ParentApp({ onLogout }) {
     };
   }, [selectedId]);
 
-  // 3. Initialiser les données locales d'aperçu pour l'enfant actif
+  // 3. Initialiser le relevé provisoire pour l'enfant actif
   useEffect(() => {
     if (!selected) return;
-    setAutorisationsByChild((prev) =>
-      prev[selected.id]
-        ? prev
-        : { ...prev, [selected.id]: buildInitialAutorisations(selected) }
-    );
-    setConversationsByChild((prev) =>
-      prev[selected.id]
-        ? prev
-        : { ...prev, [selected.id]: buildInitialConversations(selected) }
-    );
-    setCirculairesByChild((prev) =>
-      prev[selected.id]
-        ? prev
-        : { ...prev, [selected.id]: buildInitialCirculaires(selected) }
-    );
-    setEdtByChild((prev) =>
-      prev[selected.id]
-        ? prev
-        : { ...prev, [selected.id]: buildInitialEmploiDuTemps(selected) }
-    );
-    setDevoirsByChild((prev) =>
-      prev[selected.id]
-        ? prev
-        : { ...prev, [selected.id]: buildInitialDevoirs(selected) }
-    );
-    setVieScolaireByChild((prev) =>
-      prev[selected.id]
-        ? prev
-        : { ...prev, [selected.id]: buildInitialVieScolaire(selected) }
-    );
     setBulletinsByChild((prev) =>
       prev[selected.id]
         ? prev
         : { ...prev, [selected.id]: buildInitialBulletins(selected) }
     );
-    setActiveConvId(null);
-    setComposeOpen(false);
   }, [selected]);
 
   // Fermer le panneau notifications au clic extérieur ou Escape
@@ -1051,11 +1010,44 @@ export default function ParentApp({ onLogout }) {
     [emploiDuTemps, todayDay]
   );
 
+  const edtDays = useMemo(() => {
+    const present = new Set(emploiDuTemps.map((s) => s.jour).filter(Boolean));
+    const extras = ALL_WEEK_DAYS.filter(
+      (d) => !JOURS_SEMAINE.includes(d) && present.has(d)
+    );
+    return [...JOURS_SEMAINE, ...extras];
+  }, [emploiDuTemps]);
+
+  const edtCreneaux = useMemo(() => {
+    if (emploiDuTemps.length === 0) return CRENEAUX_HORAIRES;
+    const byDebut = new Map();
+    emploiDuTemps.forEach((s) => {
+      if (!s.heure_debut) return;
+      if (!byDebut.has(s.heure_debut)) {
+        const fin = s.heure_fin || '';
+        byDebut.set(s.heure_debut, {
+          id: s.heure_debut,
+          debut: s.heure_debut,
+          fin,
+          label: fin
+            ? `${s.heure_debut.replace(':', 'h')} – ${fin.replace(':', 'h')}`
+            : s.heure_debut.replace(':', 'h'),
+        });
+      }
+    });
+    return Array.from(byDebut.values()).sort((a, b) =>
+      a.debut.localeCompare(b.debut)
+    );
+  }, [emploiDuTemps]);
+
   const devoirs = useMemo(() => {
     const list = selected ? devoirsByChild[selected.id] || [] : [];
-    return [...list].sort(
-      (a, b) => new Date(a.date_echeance) - new Date(b.date_echeance)
-    );
+    return [...list].sort((a, b) => {
+      if (!a.date_echeance && !b.date_echeance) return 0;
+      if (!a.date_echeance) return 1;
+      if (!b.date_echeance) return -1;
+      return new Date(a.date_echeance) - new Date(b.date_echeance);
+    });
   }, [devoirsByChild, selected]);
 
   const devoirsMatieres = useMemo(
@@ -1087,23 +1079,25 @@ export default function ParentApp({ onLogout }) {
   );
 
   const autorisationsASigner = useMemo(
-    () => autorisations.filter((a) => a.statut === 'a_signer'),
+    () => autorisations.filter((a) => a.statut === 'a_signer' && !a.expiree),
     [autorisations]
   );
 
+  const parentDisplayName = `${prenom} ${nom}`.trim() || 'Parent';
+
   const conversations = useMemo(
-    () => (selected ? conversationsByChild[selected.id] || [] : []),
-    [conversationsByChild, selected]
+    () =>
+      buildConversationsFromMessages(
+        messagesRecus,
+        messagesEnvoyes,
+        parentDisplayName
+      ),
+    [messagesRecus, messagesEnvoyes, parentDisplayName]
   );
 
   const unreadMessagesCount = useMemo(
     () => conversations.filter((c) => c.nonLu).length,
     [conversations]
-  );
-
-  const circulaires = useMemo(
-    () => (selected ? circulairesByChild[selected.id] || [] : []),
-    [circulairesByChild, selected]
   );
 
   const unreadCirculairesCount = useMemo(
@@ -1117,6 +1111,13 @@ export default function ParentApp({ onLogout }) {
     if (!conversations.length) return null;
     return conversations.find((c) => c.id === activeConvId) || conversations[0];
   }, [conversations, activeConvId]);
+
+  const canJustifyChild =
+    selected?.droit_justification !== false && !justifyForbidden;
+  const canSignChild = selected?.droit_signature !== false && !signForbidden;
+  const canSendMessages =
+    destinataires.length > 0 &&
+    children.some((c) => c.droit_messages !== false);
 
   const totalAlerts =
     absencesAJustifier.length + autorisationsASigner.length + totalMessagerieUnread;
@@ -1306,7 +1307,35 @@ export default function ParentApp({ onLogout }) {
     }
   }
 
-  // --- Actions locales (Autorisations, Messagerie & Circulaires en attente d'API) ---
+  // --- Téléchargement authentifié d'une pièce justificative ---
+  async function handleDownloadJustificatif(absenceId, filename) {
+    if (!selectedId) return;
+    setDownloadingJustifId(absenceId);
+    try {
+      const res = await api.get(
+        `/parent/eleves/${selectedId}/absences/${absenceId}/justificatif`,
+        { responseType: 'blob' }
+      );
+      const blobUrl = URL.createObjectURL(res.data);
+      const win = window.open(blobUrl, '_blank', 'noopener,noreferrer');
+      if (!win) {
+        const a = document.createElement('a');
+        a.href = blobUrl;
+        a.download = filename || `justificatif-${absenceId}`;
+        a.click();
+      }
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
+    } catch (err) {
+      const msg =
+        err.response?.data?.error ||
+        'Impossible d’ouvrir la pièce justificative.';
+      toast.error(msg);
+    } finally {
+      setDownloadingJustifId(null);
+    }
+  }
+
+  // --- Actions réelles : Autorisations, Messagerie & Circulaires ---
   function openSignModal(autorisation, decision) {
     lastFocusRef.current = document.activeElement;
     setSignTarget(autorisation);
@@ -1322,114 +1351,186 @@ export default function ParentApp({ onLogout }) {
     });
   }
 
-  function confirmSignDecision(e) {
+  async function confirmSignDecision(e) {
     e.preventDefault();
-    if (!signTarget || !selected || !signConsent) return;
+    if (!signTarget || !selected || !signConsent || signingAuth) return;
 
-    const nowIso = new Date().toISOString();
-    setAutorisationsByChild((prev) => ({
-      ...prev,
-      [selected.id]: (prev[selected.id] || []).map((item) =>
-        item.id === signTarget.id
-          ? { ...item, statut: signDecision, date_decision: nowIso }
-          : item
-      ),
-    }));
+    const reponse = signDecision === 'signee' ? 'accord' : 'refus';
+    setSigningAuth(true);
+    try {
+      const res = await api.post(
+        `/parent/eleves/${selected.id}/autorisations/${signTarget.id}/repondre`,
+        { reponse }
+      );
+      const updated = res.data || {};
+      const nextStatut = mapAutorisationStatut(updated.reponse || reponse);
+      const nextDate = updated.date_signature || new Date().toISOString();
 
-    toast.success(
-      signDecision === 'signee'
-        ? 'Autorisation signée (mode aperçu local).'
-        : 'Refus enregistré (mode aperçu local).'
-    );
-    closeSignModal();
+      setAutorisationsByChild((prev) => ({
+        ...prev,
+        [selected.id]: (prev[selected.id] || []).map((item) =>
+          item.id === signTarget.id
+            ? {
+                ...item,
+                statut: nextStatut,
+                date_decision: nextDate,
+                expiree: false,
+              }
+            : item
+        ),
+      }));
+
+      toast.success(
+        reponse === 'accord'
+          ? 'Autorisation signée et enregistrée.'
+          : 'Refus enregistré.'
+      );
+      closeSignModal();
+    } catch (err) {
+      if (err.response?.status === 403) {
+        setSignForbidden(true);
+      }
+      const msg =
+        err.response?.data?.error ||
+        'Impossible d’enregistrer votre signature pour le moment.';
+      toast.error(msg);
+    } finally {
+      setSigningAuth(false);
+    }
   }
 
-  function selectConversation(convId) {
+  async function selectConversation(convId) {
     setActiveConvId(convId);
     setComposeOpen(false);
-    if (!selected) return;
-    setConversationsByChild((prev) => ({
-      ...prev,
-      [selected.id]: (prev[selected.id] || []).map((c) =>
-        c.id === convId ? { ...c, nonLu: false } : c
-      ),
-    }));
+    const conv = conversations.find((c) => c.id === convId);
+    if (!conv || !conv.unreadMessageIds.length) return;
+
+    const idsToMark = [...conv.unreadMessageIds];
+    const nowIso = new Date().toISOString();
+    setMessagesRecus((prev) =>
+      prev.map((m) =>
+        idsToMark.includes(m.id)
+          ? { ...m, lu: true, date_lecture: m.date_lecture || nowIso }
+          : m
+      )
+    );
+
+    await Promise.allSettled(
+      idsToMark.map((id) => api.patch(`/parent/messages/${id}/lu`))
+    );
   }
 
-  function handleReplySubmit(e) {
+  async function handleReplySubmit(e) {
     e.preventDefault();
     const texte = replyText.trim();
-    if (!texte || !activeConversation || !selected) return;
+    if (!texte || !activeConversation || sendingMessage) return;
 
-    const msg = {
-      id: `m-${Date.now()}`,
-      expediteur: 'parent',
-      auteur: `${prenom} ${nom}`.trim() || 'Parent',
-      date: new Date().toISOString(),
-      contenu: texte,
-    };
+    setSendingMessage(true);
+    try {
+      const res = await api.post('/parent/messages', {
+        destinataire_id: activeConversation.interlocuteurId,
+        objet: activeConversation.objet,
+        contenu: texte,
+      });
+      const created = res.data;
+      const destInfo = destinataires.find(
+        (d) => d.id === activeConversation.interlocuteurId
+      );
 
-    setConversationsByChild((prev) => ({
-      ...prev,
-      [selected.id]: (prev[selected.id] || []).map((c) =>
-        c.id === activeConversation.id
-          ? { ...c, nonLu: false, messages: [...c.messages, msg] }
-          : c
-      ),
-    }));
-    setReplyText('');
-    toast.success('Réponse ajoutée (mode aperçu local).');
+      setMessagesEnvoyes((prev) => [
+        {
+          ...created,
+          destinataire_id: activeConversation.interlocuteurId,
+          destinataire_nom: destInfo?.nom || activeConversation.destinataire,
+          destinataire_role: destInfo?.role || 'enseignant',
+          destinataire_email: destInfo?.email || '',
+          lu: false,
+          date_lecture: null,
+        },
+        ...prev,
+      ]);
+      setReplyText('');
+      toast.success('Réponse envoyée.');
+    } catch (err) {
+      const msg =
+        err.response?.data?.error ||
+        'Impossible d’envoyer votre réponse pour le moment.';
+      toast.error(msg);
+    } finally {
+      setSendingMessage(false);
+    }
   }
 
-  function handleNewMessageSubmit(e) {
+  async function handleNewMessageSubmit(e) {
     e.preventDefault();
     const objet = newMsgSubject.trim();
     const contenu = newMsgBody.trim();
-    if (!objet || !contenu || !selected) {
-      toast.error('Veuillez renseigner l’objet et le message.');
+    const destId = Number(newMsgRecipient);
+    if (!destId || !objet || !contenu || sendingMessage) {
+      toast.error('Veuillez choisir un destinataire et renseigner l’objet et le message.');
       return;
     }
 
-    const newConv = {
-      id: `conv-${Date.now()}`,
-      destinataire: newMsgRecipient,
-      service: `Concernant ${selected.prenom} ${selected.nom}`,
-      objet,
-      nonLu: false,
-      messages: [
-        {
-          id: `m-${Date.now()}`,
-          expediteur: 'parent',
-          auteur: `${prenom} ${nom}`.trim() || 'Parent',
-          date: new Date().toISOString(),
-          contenu,
-        },
-      ],
-    };
+    setSendingMessage(true);
+    try {
+      const res = await api.post('/parent/messages', {
+        destinataire_id: destId,
+        objet,
+        contenu,
+      });
+      const created = res.data;
+      const destInfo = destinataires.find((d) => d.id === destId);
+      const threadKey = `${destId}::${normalizeThreadSubject(objet) || '__sans_objet__'}`;
 
-    setConversationsByChild((prev) => ({
-      ...prev,
-      [selected.id]: [newConv, ...(prev[selected.id] || [])],
-    }));
-    setActiveConvId(newConv.id);
-    setComposeOpen(false);
-    setNewMsgSubject('');
-    setNewMsgBody('');
-    toast.success('Message envoyé (mode aperçu local).');
+      setMessagesEnvoyes((prev) => [
+        {
+          ...created,
+          destinataire_id: destId,
+          destinataire_nom: destInfo?.nom || 'Établissement',
+          destinataire_role: destInfo?.role || 'administration',
+          destinataire_email: destInfo?.email || '',
+          lu: false,
+          date_lecture: null,
+        },
+        ...prev,
+      ]);
+      setActiveConvId(threadKey);
+      setComposeOpen(false);
+      setNewMsgSubject('');
+      setNewMsgBody('');
+      toast.success('Message envoyé.');
+    } catch (err) {
+      const msg =
+        err.response?.data?.error ||
+        'Impossible d’envoyer le message pour le moment.';
+      toast.error(msg);
+    } finally {
+      setSendingMessage(false);
+    }
   }
 
-  function handleAcknowledgeCirculaire(circulaireId) {
-    if (!selected) return;
-    const nowIso = new Date().toISOString();
-    setCirculairesByChild((prev) => ({
-      ...prev,
-      [selected.id]: (prev[selected.id] || []).map((c) =>
-        c.id === circulaireId
-          ? { ...c, lu: true, date_accuse_lecture: nowIso }
-          : c
-      ),
-    }));
-    toast.success('Accusé de lecture enregistré (mode aperçu local).');
+  async function handleAcknowledgeCirculaire(circulaireId) {
+    if (ackCircId === circulaireId) return;
+    setAckCircId(circulaireId);
+    try {
+      const res = await api.patch(`/parent/messages/${circulaireId}/lu`);
+      const readAt = res.data?.date_lecture || new Date().toISOString();
+      setCirculaires((prev) =>
+        prev.map((c) =>
+          c.id === circulaireId
+            ? { ...c, lu: true, date_accuse_lecture: readAt }
+            : c
+        )
+      );
+      toast.success('Accusé de lecture enregistré.');
+    } catch (err) {
+      const msg =
+        err.response?.data?.error ||
+        'Impossible d’enregistrer l’accusé de lecture.';
+      toast.error(msg);
+    } finally {
+      setAckCircId(null);
+    }
   }
 
   function goToAbsencesToJustify() {
@@ -1816,7 +1917,7 @@ export default function ParentApp({ onLogout }) {
               <button
                 type="button"
                 className="p-btn p-btn--navy"
-                onClick={() => loadChildDetails(selected.id)}
+                onClick={() => { loadChildDetails(selected.id); loadCommunication(); }}
               >
                 <FaRedo aria-hidden="true" /> Recharger
               </button>
@@ -2381,12 +2482,6 @@ export default function ParentApp({ onLogout }) {
               {/* ================= VUE 3 : AGENDA & DEVOIRS ================= */}
               {tab === 'agenda' && (
                 <div className="p-stack">
-                  <div className="p-banner p-banner--info" role="status">
-                    <FaInfoCircle aria-hidden="true" />
-                    <p>
-                      <strong>Aperçu local :</strong> l’emploi du temps et les devoirs présentés ici utilisent des données de démonstration en attendant l’activation des routes API dédiées.
-                    </p>
-                  </div>
 
                   {/* Sous-navigation Emploi du temps / Devoirs */}
                   <div className="p-subtabs" role="tablist" aria-label="Sections de l'agenda">
@@ -2486,7 +2581,12 @@ export default function ParentApp({ onLogout }) {
                         </div>
                       )}
 
-                      {edtView === 'semaine' ? (
+                      {emploiDuTemps.length === 0 ? (
+                        <div className="p-all-clear">
+                          <FaCheckCircle aria-hidden="true" />
+                          <p>Aucun créneau d’emploi du temps publié pour le moment.</p>
+                        </div>
+                      ) : edtView === 'semaine' ? (
                         <div className="p-edt-matrix-wrap">
                           <table className="p-edt-matrix">
                             <caption className="p-sr-only">
@@ -2497,7 +2597,7 @@ export default function ParentApp({ onLogout }) {
                                 <th scope="col" className="p-edt-matrix__corner">
                                   Jour / Horaire
                                 </th>
-                                {CRENEAUX_HORAIRES.map((cr) => (
+                                {edtCreneaux.map((cr) => (
                                   <th key={cr.id} scope="col" className="p-edt-matrix__time-th">
                                     <span>{cr.debut.replace(':', 'h')}</span>
                                     <span className="p-edt-matrix__time-sep">–</span>
@@ -2507,7 +2607,7 @@ export default function ParentApp({ onLogout }) {
                               </tr>
                             </thead>
                             <tbody>
-                              {JOURS_SEMAINE.map((jour) => {
+                              {edtDays.map((jour) => {
                                 const isToday = jour === todayDay;
                                 return (
                                   <tr key={jour} className={isToday ? 'is-today-row' : ''}>
@@ -2518,7 +2618,7 @@ export default function ParentApp({ onLogout }) {
                                       )}
                                     </th>
 
-                                    {CRENEAUX_HORAIRES.map((cr) => {
+                                    {edtCreneaux.map((cr) => {
                                       const cellSlots = emploiDuTemps.filter(
                                         (s) => s.jour === jour && s.heure_debut === cr.debut
                                       );
@@ -2591,7 +2691,7 @@ export default function ParentApp({ onLogout }) {
                             role="group"
                             aria-label="Choisir un jour"
                           >
-                            {JOURS_SEMAINE.map((jour) => (
+                            {edtDays.map((jour) => (
                               <button
                                 key={jour}
                                 type="button"
@@ -2605,12 +2705,14 @@ export default function ParentApp({ onLogout }) {
                           </div>
 
                           <ul className="p-absence-list">
-                            {CRENEAUX_HORAIRES.map((cr) => {
-                              const slot = emploiDuTemps.find(
-                                (s) => s.jour === selectedDay && s.heure_debut === cr.debut
-                              );
-                              if (!slot) return null;
+                            {emploiDuTemps
+                              .filter((s) => s.jour === selectedDay)
+                              .sort((a, b) => a.heure_debut.localeCompare(b.heure_debut))
+                              .map((slot) => {
                               const typeKey = (slot.type_seance || 'Cours').toLowerCase();
+                              const timeLabel = slot.heure_fin
+                                ? `${slot.heure_debut.replace(':', 'h')} – ${slot.heure_fin.replace(':', 'h')}`
+                                : slot.heure_debut.replace(':', 'h');
                               return (
                                 <li
                                   key={slot.id}
@@ -2628,7 +2730,7 @@ export default function ParentApp({ onLogout }) {
                                         {slot.type_seance || 'Cours'}
                                       </span>
                                       <strong className="p-absence-card__date">
-                                        {cr.label}
+                                        {timeLabel}
                                       </strong>
                                       <span className="p-edt-room">{slot.salle}</span>
                                     </div>
@@ -2713,7 +2815,9 @@ export default function ParentApp({ onLogout }) {
                                   <div className="p-absence-card__title-group">
                                     <span className="p-subject-tag">{dev.matiere}</span>
                                     <strong className="p-absence-card__date">
-                                      Pour le {formatDate(dev.date_echeance)}
+                                      {dev.date_echeance
+                                        ? `Pour le ${formatDate(dev.date_echeance)}`
+                                        : 'Sans échéance'}
                                     </strong>
                                   </div>
                                   <StatusBadge variant={dl.variant} icon={FaClock}>
@@ -2721,6 +2825,9 @@ export default function ParentApp({ onLogout }) {
                                   </StatusBadge>
                                 </div>
                                 <p className="p-action-row__title">{dev.titre}</p>
+                                {dev.contenu && (
+                                  <p className="p-feed__desc">{dev.contenu}</p>
+                                )}
                                 <p className="p-feed__desc">Publié par {dev.enseignant}</p>
                               </li>
                             );
@@ -2769,7 +2876,7 @@ export default function ParentApp({ onLogout }) {
                   {/* Sous-vue A : Absences & Retards (API réelle conservée + certificat médical) */}
                   {vieScolaireSubTab === 'absences' && (
                     <>
-                      {justifyForbidden && (
+                      {!canJustifyChild && (
                         <div className="p-banner p-banner--danger" role="alert">
                           <FaExclamationCircle aria-hidden="true" />
                           <p>
@@ -2835,7 +2942,7 @@ export default function ParentApp({ onLogout }) {
                           <ul className="p-absence-list">
                             {filteredAbsences.map((a) => {
                               const canJustify =
-                                !justifyForbidden &&
+                                canJustifyChild &&
                                 (a.statut_justification === 'non_justifiee' ||
                                   a.statut_justification === 'refusee');
                               const variant =
@@ -2898,11 +3005,35 @@ export default function ParentApp({ onLogout }) {
                                         </dd>
                                       </div>
                                     )}
-                                    {a.piece_jointe_nom && (
+                                    {(a.piece_jointe || a.piece_jointe_nom) && (
                                       <div>
                                         <dt>Pièce jointe</dt>
                                         <dd>
-                                          <FaPaperclip aria-hidden="true" /> {a.piece_jointe_nom}
+                                          {a.piece_jointe ? (
+                                            <button
+                                              type="button"
+                                              className="p-btn p-btn--secondary p-btn--sm"
+                                              disabled={downloadingJustifId === a.id}
+                                              onClick={() =>
+                                                handleDownloadJustificatif(
+                                                  a.id,
+                                                  a.piece_jointe_nom ||
+                                                    getFileBasename(a.piece_jointe)
+                                                )
+                                              }
+                                            >
+                                              <FaPaperclip aria-hidden="true" />
+                                              <span>
+                                                {downloadingJustifId === a.id
+                                                  ? 'Ouverture…'
+                                                  : a.piece_jointe_nom || 'Voir le justificatif'}
+                                              </span>
+                                            </button>
+                                          ) : (
+                                            <>
+                                              <FaPaperclip aria-hidden="true" /> {a.piece_jointe_nom}
+                                            </>
+                                          )}
                                         </dd>
                                       </div>
                                     )}
@@ -3024,12 +3155,6 @@ export default function ParentApp({ onLogout }) {
                   {/* Sous-vue B : Incidents, Sanctions & Récompenses */}
                   {vieScolaireSubTab === 'evenements' && (
                     <>
-                      <div className="p-banner p-banner--info" role="status">
-                        <FaInfoCircle aria-hidden="true" />
-                        <p>
-                          <strong>Aperçu local :</strong> suivi en lecture seule des récompenses, incidents et sanctions validés par la direction (en attendant l’activation de l’API Vie scolaire).
-                        </p>
-                      </div>
 
                       <section className="p-card" aria-labelledby="vs-events-title">
                         <div className="p-card__head p-card__head--wrap">
@@ -3113,17 +3238,13 @@ export default function ParentApp({ onLogout }) {
 
                                   <dl className="p-absence-meta">
                                     <div>
-                                      <dt>Lieu</dt>
-                                      <dd>{ev.lieu || 'Établissement'}</dd>
-                                    </div>
-                                    <div>
-                                      <dt>Signalé / Validé par</dt>
+                                      <dt>Déclaré par</dt>
                                       <dd>{ev.auteur}</dd>
                                     </div>
-                                    {ev.decision && (
+                                    {ev.gravite && (
                                       <div>
-                                        <dt>Suite / Décision</dt>
-                                        <dd>{ev.decision}</dd>
+                                        <dt>Gravité</dt>
+                                        <dd>{ev.gravite}</dd>
                                       </div>
                                     )}
                                   </dl>
@@ -3138,15 +3259,21 @@ export default function ParentApp({ onLogout }) {
                 </div>
               )}
 
-              {/* ================= VUE 5 : AUTORISATIONS (APERÇU LOCAL) ================= */}
+              {/* ================= VUE 5 : AUTORISATIONS ================= */}
               {tab === 'autorisations' && (
                 <div className="p-stack">
-                  <div className="p-banner p-banner--info" role="status">
-                    <FaInfoCircle aria-hidden="true" />
-                    <p>
-                      <strong>Aperçu local :</strong> les signatures enregistrées ici sont conservées pendant votre session en attendant l’activation de l’API Autorisations.
-                    </p>
-                  </div>
+                  {!canSignChild && (
+                    <div className="p-banner p-banner--warning" role="status">
+                      <FaInfoCircle aria-hidden="true" />
+                      <p>
+                        Votre compte ne dispose pas du droit de signature d’autorisations pour{' '}
+                        <strong>
+                          {selected.prenom} {selected.nom}
+                        </strong>
+                        . Contactez l’administration pour activer cette autorisation.
+                      </p>
+                    </div>
+                  )}
 
                   <section className="p-card" aria-labelledby="auth-title">
                     <div className="p-card__head">
@@ -3160,83 +3287,92 @@ export default function ParentApp({ onLogout }) {
                       </div>
                     </div>
 
-                    <div className="p-auth-grid">
-                      {autorisations.map((auth) => {
-                        const variant = AUTH_STATUT_VARIANT[auth.statut] || 'neutral';
-                        const icon =
-                          auth.statut === 'signee'
-                            ? FaCheckCircle
-                            : auth.statut === 'refusee'
-                            ? FaTimesCircle
-                            : FaClock;
+                    {autorisations.length === 0 ? (
+                      <div className="p-all-clear">
+                        <FaCheckCircle aria-hidden="true" />
+                        <p>Aucune autorisation parentale enregistrée pour le moment.</p>
+                      </div>
+                    ) : (
+                      <div className="p-auth-grid">
+                        {autorisations.map((auth) => {
+                          const variant = auth.expiree
+                            ? 'neutral'
+                            : AUTH_STATUT_VARIANT[auth.statut] || 'neutral';
+                          const icon =
+                            auth.statut === 'signee'
+                              ? FaCheckCircle
+                              : auth.statut === 'refusee'
+                              ? FaTimesCircle
+                              : FaClock;
 
-                        return (
-                          <article key={auth.id} className="p-auth-card">
-                            <div className="p-auth-card__head">
-                              <span className="p-subject-tag">{auth.categorie}</span>
-                              <StatusBadge variant={variant} icon={icon}>
-                                {AUTH_STATUT_LABELS[auth.statut]}
-                              </StatusBadge>
-                            </div>
+                          return (
+                            <article key={auth.id} className="p-auth-card">
+                              <div className="p-auth-card__head">
+                                <span className="p-subject-tag">{auth.categorie}</span>
+                                <StatusBadge variant={variant} icon={icon}>
+                                  {auth.expiree
+                                    ? 'Expirée'
+                                    : AUTH_STATUT_LABELS[auth.statut]}
+                                </StatusBadge>
+                              </div>
 
-                            <h3 className="p-auth-card__title">{auth.titre}</h3>
-                            <p className="p-auth-card__desc">{auth.description}</p>
+                              <h3 className="p-auth-card__title">{auth.titre}</h3>
+                              <p className="p-auth-card__desc">{auth.description}</p>
 
-                            <dl className="p-auth-meta">
-                              {auth.date_evenement && (
-                                <div>
-                                  <dt>Date prévue</dt>
-                                  <dd>{formatDate(auth.date_evenement)}</dd>
+                              <dl className="p-auth-meta">
+                                {auth.date_limite && (
+                                  <div>
+                                    <dt>Date limite</dt>
+                                    <dd>{formatDate(auth.date_limite)}</dd>
+                                  </div>
+                                )}
+                                {auth.date_decision && (
+                                  <div>
+                                    <dt>Décision enregistrée</dt>
+                                    <dd>{formatDate(auth.date_decision, true)}</dd>
+                                  </div>
+                                )}
+                              </dl>
+
+                              {auth.statut === 'a_signer' && !auth.expiree && canSignChild && (
+                                <div className="p-auth-card__actions">
+                                  <button
+                                    type="button"
+                                    className="p-btn p-btn--navy"
+                                    onClick={() => openSignModal(auth, 'signee')}
+                                  >
+                                    <FaFileSignature aria-hidden="true" />
+                                    <span>Signer et autoriser</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="p-btn p-btn--secondary"
+                                    onClick={() => openSignModal(auth, 'refusee')}
+                                  >
+                                    Refuser
+                                  </button>
                                 </div>
                               )}
-                              <div>
-                                <dt>Date limite</dt>
-                                <dd>{formatDate(auth.date_limite)}</dd>
-                              </div>
-                              {auth.date_decision && (
-                                <div>
-                                  <dt>Décision enregistrée</dt>
-                                  <dd>{formatDate(auth.date_decision, true)}</dd>
-                                </div>
-                              )}
-                            </dl>
-
-                            {auth.statut === 'a_signer' && (
-                              <div className="p-auth-card__actions">
-                                <button
-                                  type="button"
-                                  className="p-btn p-btn--navy"
-                                  onClick={() => openSignModal(auth, 'signee')}
-                                >
-                                  <FaFileSignature aria-hidden="true" />
-                                  <span>Signer et autoriser</span>
-                                </button>
-                                <button
-                                  type="button"
-                                  className="p-btn p-btn--secondary"
-                                  onClick={() => openSignModal(auth, 'refusee')}
-                                >
-                                  Refuser
-                                </button>
-                              </div>
-                            )}
-                          </article>
-                        );
-                      })}
-                    </div>
+                            </article>
+                          );
+                        })}
+                      </div>
+                    )}
                   </section>
                 </div>
               )}
 
-              {/* ================= VUE 6 : MESSAGERIE & CIRCULAIRES (APERÇU LOCAL) ================= */}
+              {/* ================= VUE 6 : MESSAGERIE & CIRCULAIRES ================= */}
               {tab === 'messagerie' && (
                 <div className="p-stack">
-                  <div className="p-banner p-banner--info" role="status">
-                    <FaInfoCircle aria-hidden="true" />
-                    <p>
-                      <strong>Aperçu local :</strong> les échanges et accusés de lecture des circulaires sont conservés pendant votre session en attendant l’activation de l’API Messagerie.
-                    </p>
-                  </div>
+                  {!loadingComm && !canSendMessages && (
+                    <div className="p-banner p-banner--warning" role="status">
+                      <FaInfoCircle aria-hidden="true" />
+                      <p>
+                        L’envoi de nouveaux messages n’est pas disponible pour votre compte (aucun destinataire autorisé ou droit de messagerie désactivé).
+                      </p>
+                    </div>
+                  )}
 
                   {/* Sous-navigation Échanges / Circulaires */}
                   <div className="p-subtabs" role="tablist" aria-label="Sections de la messagerie">
@@ -3285,6 +3421,7 @@ export default function ParentApp({ onLogout }) {
                         <button
                           type="button"
                           className="p-btn p-btn--navy"
+                          disabled={!composeOpen && !canSendMessages}
                           onClick={() => setComposeOpen((prev) => !prev)}
                         >
                           <FaPaperPlane aria-hidden="true" />
@@ -3299,14 +3436,20 @@ export default function ParentApp({ onLogout }) {
                             <select
                               id="new-msg-recipient"
                               className="p-select"
+                              required
                               value={newMsgRecipient}
                               onChange={(e) => setNewMsgRecipient(e.target.value)}
+                              disabled={sendingMessage || destinataires.length === 0}
                             >
-                              {DESTINATAIRES_ECOLE.map((dest) => (
-                                <option key={dest.value} value={dest.value}>
-                                  {dest.label}
-                                </option>
-                              ))}
+                              {destinataires.length === 0 ? (
+                                <option value="">Aucun destinataire disponible</option>
+                              ) : (
+                                destinataires.map((dest) => (
+                                  <option key={dest.id} value={String(dest.id)}>
+                                    {dest.details ? `${dest.nom} — ${dest.details}` : dest.nom}
+                                  </option>
+                                ))
+                              )}
                             </select>
                           </div>
 
@@ -3317,9 +3460,11 @@ export default function ParentApp({ onLogout }) {
                               type="text"
                               className="p-input"
                               required
+                              maxLength={200}
                               placeholder="Ex. : Demande de rendez-vous pédagogique"
                               value={newMsgSubject}
                               onChange={(e) => setNewMsgSubject(e.target.value)}
+                              disabled={sendingMessage}
                             />
                           </div>
 
@@ -3330,9 +3475,11 @@ export default function ParentApp({ onLogout }) {
                               rows={4}
                               className="p-textarea"
                               required
+                              maxLength={5000}
                               placeholder="Rédigez votre message à l'équipe éducative..."
                               value={newMsgBody}
                               onChange={(e) => setNewMsgBody(e.target.value)}
+                              disabled={sendingMessage}
                             />
                           </div>
 
@@ -3341,15 +3488,29 @@ export default function ParentApp({ onLogout }) {
                               type="button"
                               className="p-btn p-btn--secondary"
                               onClick={() => setComposeOpen(false)}
+                              disabled={sendingMessage}
                             >
                               Annuler
                             </button>
-                            <button type="submit" className="p-btn p-btn--navy">
+                            <button
+                              type="submit"
+                              className="p-btn p-btn--navy"
+                              disabled={sendingMessage || !newMsgRecipient}
+                            >
                               <FaPaperPlane aria-hidden="true" />
-                              <span>Envoyer le message</span>
+                              <span>{sendingMessage ? 'Envoi…' : 'Envoyer le message'}</span>
                             </button>
                           </div>
                         </form>
+                      ) : conversations.length === 0 ? (
+                        <div className="p-all-clear" style={{ margin: '24px' }}>
+                          <FaEnvelope aria-hidden="true" />
+                          <p>
+                            {loadingComm
+                              ? 'Chargement de vos échanges…'
+                              : 'Aucun échange enregistré pour le moment.'}
+                          </p>
+                        </div>
                       ) : (
                         <div className="p-msg-layout">
                           <ul className="p-thread-list" aria-label="Conversations">
@@ -3416,17 +3577,24 @@ export default function ParentApp({ onLogout }) {
                                   id="reply-input"
                                   type="text"
                                   className="p-input"
-                                  placeholder="Écrire une réponse..."
+                                  placeholder={
+                                    canSendMessages
+                                      ? 'Écrire une réponse...'
+                                      : 'Réponse désactivée'
+                                  }
                                   value={replyText}
                                   onChange={(e) => setReplyText(e.target.value)}
+                                  disabled={sendingMessage || !canSendMessages}
                                 />
                                 <button
                                   type="submit"
                                   className="p-btn p-btn--navy"
-                                  disabled={!replyText.trim()}
+                                  disabled={
+                                    sendingMessage || !canSendMessages || !replyText.trim()
+                                  }
                                 >
                                   <FaPaperPlane aria-hidden="true" />
-                                  <span>Envoyer</span>
+                                  <span>{sendingMessage ? 'Envoi…' : 'Envoyer'}</span>
                                 </button>
                               </form>
                             </div>
@@ -3508,10 +3676,15 @@ export default function ParentApp({ onLogout }) {
                                   <button
                                     type="button"
                                     className="p-btn p-btn--navy p-btn--sm"
+                                    disabled={ackCircId === circ.id}
                                     onClick={() => handleAcknowledgeCirculaire(circ.id)}
                                   >
                                     <FaCheck aria-hidden="true" />
-                                    <span>J’ai pris connaissance</span>
+                                    <span>
+                                      {ackCircId === circ.id
+                                        ? 'Confirmation…'
+                                        : 'J’ai pris connaissance'}
+                                    </span>
                                   </button>
                                 )}
                               </div>
@@ -3622,11 +3795,15 @@ export default function ParentApp({ onLogout }) {
                   className={`p-btn ${
                     signDecision === 'signee' ? 'p-btn--navy' : 'p-btn--danger'
                   }`}
-                  disabled={!signConsent}
+                  disabled={!signConsent || signingAuth}
                 >
                   <FaCheck aria-hidden="true" />
                   <span>
-                    {signDecision === 'signee' ? 'Valider la signature' : 'Confirmer le refus'}
+                    {signingAuth
+                      ? 'Enregistrement…'
+                      : signDecision === 'signee'
+                      ? 'Valider la signature'
+                      : 'Confirmer le refus'}
                   </span>
                 </button>
               </div>
