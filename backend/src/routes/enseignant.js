@@ -182,6 +182,7 @@ router.get('/classes/:classeId/notes', ...protection, async (req, res) => {
     const result = await pool.query(
       `SELECT
          n.id AS note_id,
+          n.matiere_id,
          e.id AS eleve_id,
          e.nom AS nom_eleve,
          e.prenom AS prenom_eleve,
