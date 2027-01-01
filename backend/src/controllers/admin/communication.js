@@ -55,7 +55,7 @@ const createCirculaire = route(async (req, res) => {
                     JOIN parent_eleve pe ON pe.parent_id = p.id AND pe.droit_messages
                     JOIN eleve e ON e.id = pe.eleve_id AND e.statut = 'actif'
                    WHERE e.classe_id = $3)`
-      : "u.role IN ('parent', 'enseignant')";
+      : "u.role IN ('parent', 'enseignant', 'eleve')";
     const { rowCount } = await db.query(
       `INSERT INTO message_destinataire (message_id, utilisateur_id)
        SELECT $1, u.id FROM utilisateur u WHERE u.etablissement_id = $2 AND u.actif AND ${qui}`,

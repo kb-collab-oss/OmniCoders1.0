@@ -38,6 +38,8 @@ const decideJustificatif = route(async (req, res) => {
 });
 
 const listSanctions = route(async (req, res) => {
+  const { type } = req.query;
+  exiger(!type || TYPES.includes(type), 'Type invalide.');
   const { rows } = await pool.query(
     `SELECT i.id, i.type, i.gravite, i.description, to_char(i.date_incident, 'YYYY-MM-DD') AS date,
             string_agg(e.prenom || ' ' || e.nom, ', ' ORDER BY e.nom) AS eleve,
@@ -48,11 +50,11 @@ const listSanctions = route(async (req, res) => {
        JOIN eleve e ON e.id = ie.eleve_id
        LEFT JOIN classe c ON c.id = e.classe_id
        LEFT JOIN enseignant t ON t.utilisateur_id = i.declarant_id
-      WHERE e.etablissement_id = $1 AND i.supprime_le IS NULL
+      WHERE e.etablissement_id = $1 AND i.supprime_le IS NULL AND ($3::text IS NULL OR i.type = $3)
       GROUP BY i.id
      HAVING strpos(lower(string_agg(e.prenom || ' ' || e.nom, ', ')), lower($2)) > 0 OR $2 = ''
       ORDER BY i.date_incident DESC, i.id DESC`,
-    [req.user.etablissement_id, texte(req.query.q)]
+    [req.user.etablissement_id, texte(req.query.q), type || null]
   );
   res.json({ items: rows });
 });

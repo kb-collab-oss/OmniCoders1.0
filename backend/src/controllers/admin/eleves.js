@@ -2,6 +2,7 @@ const { pool, exiger, texte, identifiant, date, route, appartient } = require('.
 
 const DROITS = ['droit_acces', 'droit_justification', 'droit_signature', 'droit_messages'];
 const LIENS = ['père', 'mère', 'tuteur'];
+const STATUTS_ELEVE = ['actif', 'sorti', 'archive'];
 
 function lireLien(body) {
   exiger(LIENS.includes(body.lien_parente), 'Choisissez le lien de parenté : père, mère ou tuteur.');
@@ -43,8 +44,14 @@ const createEleve = route(async (req, res) => {
   const [matricule, prenom, nom] = [texte(b.matricule, 50), texte(b.prenom), texte(b.nom)];
   exiger(matricule && prenom && nom, 'Le matricule, le prénom et le nom sont obligatoires.');
   const naissance = b.date_naissance ? date(b.date_naissance) : null;
+  if (naissance) {
+    const age = (Date.now() - Date.parse(naissance)) / (365.25 * 24 * 3600 * 1000);
+    exiger(age >= 3 && age <= 25, 'La date de naissance doit correspondre à un âge entre 3 et 25 ans.');
+  }
   const classeId = identifiant(b.classeId);
   await appartient('classe', classeId, etab, 'Classe introuvable.');
+  const pris = await pool.query('SELECT 1 FROM eleve WHERE etablissement_id = $1 AND matricule = $2', [etab, matricule]);
+  exiger(!pris.rows.length, 'Ce matricule est déjà utilisé.', 409);
   const { rows } = await pool.query(
     `INSERT INTO eleve (etablissement_id, classe_id, nom, prenom, date_naissance, matricule)
      VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
@@ -53,13 +60,20 @@ const createEleve = route(async (req, res) => {
   res.status(201).json(await unEleve(rows[0].id, etab));
 });
 
+// Change la classe et/ou le statut (un élève n'est jamais supprimé : il est « sorti » ou « archivé »).
 const affectEleve = route(async (req, res) => {
   const etab = req.user.etablissement_id;
   const id = identifiant(req.params.id);
-  const classeId = identifiant(req.body?.classeId);
+  const { classeId, statut } = req.body || {};
+  exiger(classeId !== undefined || statut !== undefined, 'Rien à modifier.');
+  exiger(statut === undefined || STATUTS_ELEVE.includes(statut), 'Statut invalide.');
+  const classe = classeId === undefined ? null : identifiant(classeId);
   await appartient('eleve', id, etab, 'Élève introuvable.');
-  await appartient('classe', classeId, etab, 'Classe introuvable.');
-  await pool.query('UPDATE eleve SET classe_id = $1 WHERE id = $2', [classeId, id]);
+  if (classe) await appartient('classe', classe, etab, 'Classe introuvable.');
+  await pool.query(
+    'UPDATE eleve SET classe_id = COALESCE($1, classe_id), statut = COALESCE($2, statut) WHERE id = $3',
+    [classe, statut ?? null, id]
+  );
   res.json(await unEleve(id, etab));
 });
 
@@ -70,6 +84,8 @@ const linkParent = route(async (req, res) => {
   const lien = lireLien(req.body);
   await appartient('eleve', id, etab, 'Élève introuvable.');
   await appartient('parent', parentId, etab, 'Parent introuvable.');
+  const deja = await pool.query('SELECT 1 FROM parent_eleve WHERE parent_id = $1 AND eleve_id = $2', [parentId, id]);
+  exiger(!deja.rows.length, 'Ce parent est déjà lié à cet élève.', 409);
   await pool.query(
     `INSERT INTO parent_eleve (parent_id, eleve_id, lien_parente, ${DROITS.join(', ')})
      VALUES ($1, $2, $3, $4, $5, $6, $7)`,

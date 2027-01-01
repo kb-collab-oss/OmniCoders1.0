@@ -44,8 +44,11 @@ async function transaction(fn) {
   }
 }
 
+const TABLES = new Set(['eleve', 'parent', 'enseignant', 'classe', 'matiere']);
+
 // Vérifie qu'une ligne appartient à l'établissement. « table » est toujours une constante du code.
 async function appartient(table, id, etab, message, db = pool) {
+  if (!TABLES.has(table)) throw new Error(`Table non autorisée : ${table}`);
   const { rows } = await db.query(`SELECT * FROM ${table} WHERE id = $1 AND etablissement_id = $2`, [id, etab]);
   exiger(rows.length, message, 404);
   return rows[0];

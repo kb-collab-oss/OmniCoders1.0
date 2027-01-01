@@ -77,18 +77,18 @@ const addCreneau = route(async (req, res) => {
     await db.query('SELECT pg_advisory_xact_lock($1)', [etab]);
     const { ids: [enseignantId, classeId, matiereId] } = await references(etab, b, db);
     const { rows } = await db.query(
-      `SELECT s.enseignant_id, s.classe_id, c.nom AS classe
+      `SELECT s.enseignant_id, s.classe_id, lower(s.salle) = lower($7) AS salle_occupee
          FROM emploi_du_temps s JOIN classe c ON c.id = s.classe_id
         WHERE c.etablissement_id = $1 AND s.jour = $2 AND s.heure_debut < $4 AND s.heure_fin > $3
           AND (s.enseignant_id = $5 OR s.classe_id = $6 OR lower(s.salle) = lower($7))`,
       [etab, b.jour, b.debut, b.fin, enseignantId, classeId, salle]
     );
     if (rows.length) {
-      const c = rows[0];
-      let cause = 'la salle est déjà occupée';
-      if (c.enseignant_id === enseignantId) cause = 'cet enseignant a déjà un cours';
-      else if (c.classe_id === classeId) cause = 'cette classe a déjà un cours';
-      exiger(false, `Conflit : ${cause} à cette heure (classe ${c.classe}).`, 409);
+      const causes = [];
+      if (rows.some((c) => c.enseignant_id === enseignantId)) causes.push('cet enseignant a déjà un cours');
+      if (rows.some((c) => c.classe_id === classeId)) causes.push('cette classe a déjà un cours');
+      if (rows.some((c) => c.salle_occupee)) causes.push('la salle est déjà occupée');
+      exiger(false, `Conflit à cette heure : ${causes.join(', ')}.`, 409);
     }
     return (await db.query(
       `INSERT INTO emploi_du_temps (classe_id, matiere_id, enseignant_id, jour, heure_debut, heure_fin, salle)

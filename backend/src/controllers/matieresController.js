@@ -1,12 +1,13 @@
 const pool = require('../config/db');
+const { texte } = require('./admin/outils');
 
 const COLONNES = 'id, libelle, coefficient::float8 AS coefficient, niveau';
 
 function lireMatiere(body = {}) {
-  const libelle = typeof body.libelle === 'string' ? body.libelle.trim() : '';
+  const libelle = texte(body.libelle);
   const niveau = typeof body.niveau === 'string' && body.niveau.trim() ? body.niveau.trim() : null;
   const coefficient = Number(body.coefficient ?? 1);
-  if (!libelle || libelle.length > 100) return { erreur: 'Le libellé est obligatoire (100 caractères maximum).' };
+  if (!libelle) return { erreur: 'Le libellé est obligatoire (100 caractères maximum).' };
   if (!(coefficient >= 0.01 && coefficient <= 99.99)) return { erreur: 'Le coefficient doit être compris entre 0,01 et 99,99.' };
   return { libelle, coefficient, niveau };
 }

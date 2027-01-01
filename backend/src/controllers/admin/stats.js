@@ -7,7 +7,7 @@ const getStats = route(async (req, res) => {
             (SELECT count(*)::int FROM enseignant WHERE etablissement_id = $1) AS enseignants,
             (SELECT count(*)::int FROM parent WHERE etablissement_id = $1) AS parents,
             (SELECT COALESCE(round(100.0 * count(*) FILTER (WHERE u.actif) / NULLIF(count(*), 0)), 0)::int
-               FROM parent p JOIN utilisateur u ON u.id = p.utilisateur_id WHERE p.etablissement_id = $1) AS "tauxActivationParents",
+               FROM parent p JOIN utilisateur u ON u.id = p.utilisateur_id WHERE p.etablissement_id = $1) AS "tauxParentsActifs",
             (SELECT count(*)::int FROM absence a JOIN eleve e ON e.id = a.eleve_id
               WHERE e.etablissement_id = $1 AND a.type = 'absence' AND a.supprime_le IS NULL
                 AND a.date_absence >= date_trunc('week', CURRENT_DATE)) AS "absencesSemaine"`,

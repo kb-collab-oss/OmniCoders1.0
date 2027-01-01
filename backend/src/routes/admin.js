@@ -2,7 +2,7 @@ const express = require('express');
 const { authenticate, requireAdmin } = require('../middleware/auth');
 const { auditAccess } = require('../middleware/audit');
 const { listMatieres, createMatiere, updateMatiere } = require('../controllers/matieresController');
-const { listClasses, createClass } = require('../controllers/classesController');
+const { listClasses, createClass, updateClass } = require('../controllers/classesController');
 const eleves = require('../controllers/admin/eleves');
 const planning = require('../controllers/admin/planning');
 const vie = require('../controllers/admin/vieScolaire');
@@ -10,6 +10,9 @@ const com = require('../controllers/admin/communication');
 const { getStats } = require('../controllers/admin/stats');
 
 const router = express.Router();
+
+// Choix : rien n'est supprimé (notes et absences en dépendent). Un élève passe « sorti » ou « archivé ».
+// Les comptes parents et enseignants sont gérés par le super-admin.
 
 const proteger = (action, ressource) => [
   auditAccess({ action, ressource, getResourceId: (req) => req.params.id }),
@@ -22,6 +25,9 @@ router.post('/matieres', proteger('CREATE_MATIERE', 'matiere'), createMatiere);
 router.patch('/matieres/:id', proteger('UPDATE_MATIERE', 'matiere'), updateMatiere);
 router.get('/classes', proteger('READ_CLASSES', 'classe'), listClasses);
 router.post('/classes', proteger('CREATE_CLASS', 'classe'), createClass);
+router.patch('/classes/:id', proteger('UPDATE_CLASS', 'classe'), updateClass);
+router.get('/vie-scolaire', proteger('LIST_VIE_SCOLAIRE', 'incident'), vie.listSanctions);
+router.post('/vie-scolaire', proteger('CREATE_VIE_SCOLAIRE', 'incident'), vie.createSanction);
 router.get('/stats', proteger('GET_STATS', 'stats'), getStats);
 router.get('/eleves', proteger('LIST_ELEVES', 'eleve'), eleves.listEleves);
 router.post('/eleves', proteger('CREATE_ELEVE', 'eleve'), eleves.createEleve);
