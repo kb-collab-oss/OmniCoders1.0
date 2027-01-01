@@ -4,7 +4,7 @@ import {
   FaSignOutAlt, FaCheck, FaTimes, FaUserShield,
   FaClipboardList, FaSave, FaSearch, FaSpinner,
   FaEnvelope, FaCalendarAlt, FaInbox, FaClock,
-  FaCheckCircle, FaTimesCircle, FaInfoCircle, FaSchool, FaListAlt
+  FaCheckCircle, FaTimesCircle, FaInfoCircle, FaSchool, FaListAlt, FaPhone, FaBook
 } from 'react-icons/fa';
 import toast from 'react-hot-toast';
 import api from '../api';
@@ -41,7 +41,7 @@ export default function SuperAdminDashboard({ onLogout }) {
       (setRes.data || []).forEach((p) => (obj[p.cle] = p.valeur));
       setSettings(obj);
     } catch (err) {
-      toast.error("Erreur de chargement des données");
+      toast.error("Erreur de chargement des données", { id: 'load-data-error' });
       console.error(err);
     } finally {
       setIsLoading(false);
@@ -427,6 +427,15 @@ async function approve(id) {
             <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
               <DetailRow icon={<FaEnvelope />} label="Email" value={r.email} />
               <DetailRow icon={<FaUserShield />} label="Rôle demandé" value={r.role_demande} />
+              {r.date_naissance && (
+  <DetailRow icon={<FaCalendarAlt />} label="Date de naissance" value={r.date_naissance} />
+)}
+{r.telephone && (
+  <DetailRow icon={<FaPhone />} label="Téléphone" value={r.telephone} />
+)}
+{r.specialites && (
+  <DetailRow icon={<FaBook />} label="Spécialités" value={r.specialites} />
+)}
               <DetailRow icon={<FaCalendarAlt />} label="Créée le" value={formatDate(r.cree_le)} />
               {r.statut !== 'en_attente' && (
                 <>

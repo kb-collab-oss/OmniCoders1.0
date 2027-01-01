@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { Toaster } from 'react-hot-toast';
+import Landing from './components/Landing';
 import Login from './components/Login';
 import SuperAdminDashboard from './components/SuperAdminDashboard';
 import RequestAccount from './components/RequestAccount';
-import EleveApp from './eleve/EleveApp';
 
 export default function App() {
   const [user, setUser] = useState(() => {
@@ -20,46 +20,51 @@ export default function App() {
     };
   });
 
-  // State pour basculer entre Login et RequestAccount (page publique)
-  const [showRequest, setShowRequest] = useState(false);
+  const [publicView, setPublicView] = useState('landing');
 
   const handleLogin = (userData) => setUser(userData);
 
   const handleLogout = () => {
     localStorage.clear();
     setUser(null);
-    setShowRequest(false);
+    setPublicView('landing');
   };
 
   return (
     <>
       <Toaster position="top-right" reverseOrder={false} />
 
-      {showRequest ? (
-        <RequestAccount onBack={() => setShowRequest(false)} />
-      ) : !user ? (
+      {user ? (
+        user.role === 'super_admin' ? (
+          <SuperAdminDashboard onLogout={handleLogout} />
+        ) : (
+          <div style={{ padding: '50px', textAlign: 'center' }}>
+            <h1>Rôle non pris en charge.</h1>
+            <p style={{ color: '#64748b', marginTop: '8px' }}>
+              Rôle détecté : <strong>{user.role}</strong>
+            </p>
+            <button
+              onClick={handleLogout}
+              className="btn btn-primary"
+              style={{ marginTop: '20px', justifyContent: 'center' }}
+            >
+              Se déconnecter
+            </button>
+          </div>
+        )
+      ) : publicView === 'landing' ? (
+        <Landing
+          onLoginClick={() => setPublicView('login')}
+          onRegisterClick={() => setPublicView('request')}
+        />
+      ) : publicView === 'login' ? (
         <Login
           onLogin={handleLogin}
-          onGoToRequest={() => setShowRequest(true)}
+          onGoToRequest={() => setPublicView('request')}
+          onBackHome={() => setPublicView('landing')}
         />
-      ) : user.role === 'super_admin' ? (
-        <SuperAdminDashboard onLogout={handleLogout} />
-      ) : user.role === 'eleve' ? (
-        <EleveApp onLogout={handleLogout} />
       ) : (
-        <div style={{ padding: '50px', textAlign: 'center' }}>
-          <h1>Rôle non pris en charge.</h1>
-          <p style={{ color: '#64748b', marginTop: '8px' }}>
-            Rôle détecté : <strong>{user.role}</strong>
-          </p>
-          <button
-            onClick={handleLogout}
-            className="btn btn-primary"
-            style={{ marginTop: '20px', justifyContent: 'center' }}
-          >
-            Se déconnecter
-          </button>
-        </div>
+        <RequestAccount onBack={() => setPublicView('login')} />
       )}
     </>
   );

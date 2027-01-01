@@ -1,35 +1,194 @@
-import { useState } from 'react';
-import { FaUserPlus, FaEnvelope, FaUser, FaIdCard, FaLock, FaPhone, FaBirthdayCake, FaBook } from 'react-icons/fa';
+import { useState, useEffect } from 'react';
+import {
+  FaUserPlus, FaEnvelope, FaUser, FaIdCard, FaLock,
+  FaPhone, FaBirthdayCake, FaBook, FaPlus, FaTimes,
+} from 'react-icons/fa';
 import toast from 'react-hot-toast';
 import api from '../api';
 
+// Liste de spécialités courantes
+const SPECIALITES_COMMUNES = [
+  'Mathématiques',
+  'Français',
+  'Anglais',
+  'Arabe',
+  'Tamazight',
+  'Physique-Chimie',
+  'Sciences de la Vie et de la Terre',
+  'Histoire-Géographie',
+  'Philosophie',
+  'Éducation Physique et Sportive',
+  'Arts Plastiques',
+  'Musique',
+  'Technologie',
+  'Informatique',
+  'Économie',
+];
+
+// ---- Validateurs ----
+// Nom / Prénom : lettres (accents), espaces, apostrophes, tirets, 2-50 caractères
+const REGEX_NOM = /^[A-Za-zÀ-ÖØ-öø-ÿ' -]{2,50}$/;
+// Email standard
+const REGEX_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+// Mobile algérien : 0[5-7] + 8 chiffres = 10 chiffres
+const REGEX_TEL_DZ = /^0[567]\d{8}$/;
+
+function normaliserTel(tel) {
+  return (tel || '').replace(/[\s.-]/g, '').replace(/[^\d]/g, '');
+}
+
+function estNomValide(nom) {
+  return typeof nom === 'string' && REGEX_NOM.test(nom.trim());
+}
+
+function estEmailValide(email) {
+  return typeof email === 'string' && REGEX_EMAIL.test(email.trim());
+}
+
+function estTelAlgerienValide(tel) {
+  return REGEX_TEL_DZ.test(normaliserTel(tel));
+}
+
+// Retourne null si valide, sinon message d'erreur
+function verifierDateNaissance(dateStr, ageMin = 18, ageMax = 70) {
+  if (!dateStr) return null;
+  const d = new Date(`${dateStr}T00:00:00Z`);
+  if (Number.isNaN(d.getTime())) return 'Date invalide';
+
+  const today = new Date();
+  if (d > today) return 'La date ne peut pas être dans le futur';
+
+  let age = today.getUTCFullYear() - d.getUTCFullYear();
+  const moisDiff = today.getUTCMonth() - d.getUTCMonth();
+  if (moisDiff < 0 || (moisDiff === 0 && today.getUTCDate() < d.getUTCDate())) {
+    age--;
+  }
+  if (age < ageMin) return `Vous devez avoir au moins ${ageMin} ans`;
+  if (age > ageMax) return `Âge trop élevé (max ${ageMax} ans)`;
+  return null;
+}
+
 export default function RequestAccount({ onBack }) {
   const [form, setForm] = useState({
-    etablissement_code: 'OLIV-01',
+    etablissement_code: '',
     nom: '',
     prenom: '',
     email: '',
     role_demande: 'parent',
-    // Champs enseignant (conditionnels)
     date_naissance: '',
     telephone: '',
-    specialites: '',
-    // Mot de passe choisi par l'utilisateur
+    specialites: [],   // array
     password: '',
   });
+  const [etablissements, setEtablissements] = useState([]);
+  const [isLoadingEtabs, setIsLoadingEtabs] = useState(true);
+  const [customSpecialite, setCustomSpecialite] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [success, setSuccess] = useState(false);
+  const [errors, setErrors] = useState({});
 
-  async function handleSubmit(e) {
-    e.preventDefault();
+  // Charge la liste des établissements
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await api.get('/etablissements/public/list');
+        if (!cancelled) setEtablissements(res.data || []);
+      } catch {
+        if (!cancelled) toast.error("Impossible de charger les établissements");
+      } finally {
+        if (!cancelled) setIsLoadingEtabs(false);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, []);
+
+  // Sélectionne le premier établissement par défaut
+  useEffect(() => {
+    if (etablissements.length > 0 && !form.etablissement_code) {
+      setForm((f) => ({ ...f, etablissement_code: etablissements[0].code }));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [etablissements]);
+
+  function toggleSpecialite(s) {
+    setForm((f) => {
+      const list = f.specialites || [];
+      if (list.includes(s)) return { ...f, specialites: list.filter((x) => x !== s) };
+      return { ...f, specialites: [...list, s] };
+    });
+  }
+
+  function ajouterSpecialiteCustom() {
+    const s = customSpecialite.trim();
+    if (!s) return;
+    if (s.length > 60) return toast.error('Spécialité trop longue (max 60)');
+    if (form.specialites.includes(s)) return toast.error('Déjà sélectionnée');
+    setForm((f) => ({ ...f, specialites: [...(f.specialites || []), s] }));
+    setCustomSpecialite('');
+  }
+
+  function validerFormulaire() {
+    const e = {};
+
+    if (!form.etablissement_code) e.etablissement_code = 'Sélectionnez un établissement';
+    if (!estNomValide(form.nom)) e.nom = 'Nom invalide (2-50 lettres, sans chiffres)';
+    if (!estNomValide(form.prenom)) e.prenom = 'Prénom invalide (2-50 lettres, sans chiffres)';
+    if (!estEmailValide(form.email)) e.email = "Format d'email invalide";
+
+    if (form.password) {
+      const p = form.password;
+      if (p.length < 8 || !/[a-zA-Z]/.test(p) || !/[0-9]/.test(p)) {
+        e.password = 'Mot de passe : 8+ caractères, 1 lettre et 1 chiffre minimum';
+      }
+    }
+
+    if (form.role_demande === 'enseignant') {
+      const dateErr = verifierDateNaissance(form.date_naissance, 18, 70);
+      if (dateErr) e.date_naissance = dateErr;
+
+      if (!form.telephone) {
+        e.telephone = 'Le téléphone est requis pour les enseignants';
+      } else if (!estTelAlgerienValide(form.telephone)) {
+        e.telephone = 'Format algérien attendu (ex. 0550 12 34 56)';
+      }
+
+      if ((form.specialites || []).length === 0) {
+        e.specialites = 'Sélectionnez au moins une spécialité';
+      }
+    }
+
+    setErrors(e);
+    return Object.keys(e).length === 0;
+  }
+
+  async function handleSubmit(ev) {
+    ev.preventDefault();
+    if (!validerFormulaire()) {
+      toast.error('Veuillez corriger les erreurs du formulaire');
+      return;
+    }
+
     setIsLoading(true);
     try {
-      const payload = { ...form };
-      // Nettoyer les champs vides
-      if (!payload.date_naissance) delete payload.date_naissance;
-      if (!payload.telephone) delete payload.telephone;
-      if (!payload.specialites) delete payload.specialites;
-      if (!payload.password) delete payload.password;
+      const payload = {
+        etablissement_code: form.etablissement_code,
+        nom: form.nom.trim(),
+        prenom: form.prenom.trim(),
+        email: form.email.trim().toLowerCase(),
+        role_demande: form.role_demande,
+      };
+
+      if (form.password) payload.password = form.password;
+
+      // Champs enseignant uniquement
+      if (form.role_demande === 'enseignant') {
+        if (form.date_naissance) payload.date_naissance = form.date_naissance;
+        if (form.telephone) payload.telephone = normaliserTel(form.telephone);
+        if (form.specialites.length > 0) {
+          payload.specialites = form.specialites.join(', ');
+        }
+      }
 
       await api.post('/requests', payload);
       toast.success('Demande envoyée !');
@@ -62,7 +221,7 @@ export default function RequestAccount({ onBack }) {
 
   return (
     <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'linear-gradient(135deg, #1e1b4b 0%, #312e81 100%)', padding: '20px' }}>
-      <div className="card" style={{ width: '100%', maxWidth: '460px', padding: '40px' }}>
+      <div className="card" style={{ width: '100%', maxWidth: '520px', padding: '40px' }}>
         <div style={{ textAlign: 'center', marginBottom: '24px' }}>
           <div style={{ backgroundColor: 'var(--primary)', color: 'white', borderRadius: '12px', width: '56px', height: '56px', display: 'flex', justifyContent: 'center', alignItems: 'center', margin: '0 auto 16px auto' }}>
             <FaUserPlus size={28} />
@@ -70,15 +229,45 @@ export default function RequestAccount({ onBack }) {
           <h1 style={{ fontSize: '22px', fontWeight: 'bold', color: 'var(--primary)' }}>Demander un compte</h1>
         </div>
 
-        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-          <Field icon={<FaIdCard />} label="Code établissement" value={form.etablissement_code} onChange={(v) => setForm({ ...form, etablissement_code: v })} />
-          <Field icon={<FaUser />} label="Nom" value={form.nom} onChange={(v) => setForm({ ...form, nom: v })} />
-          <Field icon={<FaUser />} label="Prénom" value={form.prenom} onChange={(v) => setForm({ ...form, prenom: v })} />
-          <Field icon={<FaEnvelope />} label="Email" type="email" value={form.email} onChange={(v) => setForm({ ...form, email: v })} />
+        <form onSubmit={handleSubmit} noValidate style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+
+          {/* Établissement : liste déroulante */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+            <label style={{ fontSize: '13px', fontWeight: '600' }}>Établissement</label>
+            <div style={{ position: 'relative' }}>
+              <span style={{ position: 'absolute', top: '13px', left: '14px', color: 'var(--text-muted)' }}><FaIdCard /></span>
+              <select
+                value={form.etablissement_code}
+                onChange={(e) => setForm({ ...form, etablissement_code: e.target.value })}
+                disabled={isLoadingEtabs}
+                style={{
+                  width: '100%', padding: '12px 12px 12px 40px', borderRadius: '8px',
+                  border: errors.etablissement_code ? '1px solid #ef4444' : '1px solid var(--border-color)',
+                  fontSize: '14px', outline: 'none', backgroundColor: 'white',
+                }}
+              >
+                <option value="">
+                  {isLoadingEtabs ? 'Chargement...' : '-- Sélectionnez un établissement --'}
+                </option>
+                {etablissements.map((e) => (
+                  <option key={e.code} value={e.code}>{e.nom} ({e.code})</option>
+                ))}
+              </select>
+            </div>
+            {errors.etablissement_code && <span style={{ color: '#ef4444', fontSize: '12px' }}>{errors.etablissement_code}</span>}
+          </div>
+
+          <Field icon={<FaUser />} label="Nom" value={form.nom}
+            onChange={(v) => setForm({ ...form, nom: v })} error={errors.nom} />
+          <Field icon={<FaUser />} label="Prénom" value={form.prenom}
+            onChange={(v) => setForm({ ...form, prenom: v })} error={errors.prenom} />
+          <Field icon={<FaEnvelope />} label="Email" type="email" value={form.email}
+            onChange={(v) => setForm({ ...form, email: v })} error={errors.email} />
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
             <label style={{ fontSize: '13px', fontWeight: '600' }}>Rôle demandé</label>
-            <select value={form.role_demande} onChange={(e) => setForm({ ...form, role_demande: e.target.value })}
+            <select value={form.role_demande}
+              onChange={(e) => setForm({ ...form, role_demande: e.target.value })}
               style={{ padding: '10px', borderRadius: '8px', border: '1px solid var(--border-color)', fontSize: '14px' }}>
               <option value="parent">Parent</option>
               <option value="eleve">Élève</option>
@@ -87,48 +276,93 @@ export default function RequestAccount({ onBack }) {
             </select>
           </div>
 
-          <Field
-            icon={<FaLock />}
+          <Field icon={<FaLock />}
             label="Mot de passe (8+ chars, 1 lettre, 1 chiffre)"
-            type="password"
-            value={form.password}
-            onChange={(v) => setForm({ ...form, password: v })}
-          />
+            type="password" value={form.password}
+            onChange={(v) => setForm({ ...form, password: v })} error={errors.password} />
 
           {isEnseignant && (
             <>
               <p style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '8px', fontStyle: 'italic' }}>
                 Champs spécifiques enseignant :
               </p>
-              <Field
-                icon={<FaBirthdayCake />}
-                label="Date de naissance"
-                type="date"
-                value={form.date_naissance}
+
+              <Field icon={<FaBirthdayCake />}
+                label="Date de naissance (18 ans minimum)"
+                type="date" value={form.date_naissance}
                 onChange={(v) => setForm({ ...form, date_naissance: v })}
-                required={false}
-              />
-              <Field
-                icon={<FaPhone />}
-                label="Téléphone"
+                required={false} error={errors.date_naissance} />
+
+              <Field icon={<FaPhone />}
+                label="Téléphone (format algérien, ex. 0550 12 34 56)"
                 value={form.telephone}
                 onChange={(v) => setForm({ ...form, telephone: v })}
-                required={false}
-              />
-              <Field
-                icon={<FaBook />}
-                label="Spécialités (ex. Mathématiques, Physique)"
-                value={form.specialites}
-                onChange={(v) => setForm({ ...form, specialites: v })}
-                required={false}
-              />
+                error={errors.telephone} />
+
+              {/* Spécialités multi-sélection */}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                <label style={{ fontSize: '13px', fontWeight: '600' }}>Spécialités</label>
+
+                {form.specialites.length > 0 && (
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                    {form.specialites.map((s) => (
+                      <span key={s} style={{
+                        display: 'inline-flex', alignItems: 'center', gap: '6px',
+                        padding: '4px 10px', borderRadius: '16px',
+                        backgroundColor: 'var(--primary)', color: 'white', fontSize: '12px',
+                      }}>
+                        {s}
+                        <button type="button" onClick={() => toggleSpecialite(s)}
+                          style={{ background: 'none', border: 'none', color: 'white', cursor: 'pointer', padding: 0, display: 'inline-flex' }}
+                          title="Retirer">
+                          <FaTimes size={10} />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                  {SPECIALITES_COMMUNES.map((s) => {
+                    const selected = form.specialites.includes(s);
+                    return (
+                      <button key={s} type="button" onClick={() => toggleSpecialite(s)} style={{
+                        padding: '6px 12px', borderRadius: '16px', fontSize: '12px', cursor: 'pointer',
+                        border: selected ? '1px solid var(--primary)' : '1px solid var(--border-color)',
+                        backgroundColor: selected ? '#eef2ff' : 'white',
+                        color: selected ? 'var(--primary)' : 'var(--text-main)',
+                        fontWeight: selected ? '600' : '400',
+                      }}>
+                        {s}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div style={{ display: 'flex', gap: '6px', marginTop: '4px' }}>
+                  <input type="text" placeholder="Ajouter une spécialité (ex. Robotique)"
+                    value={customSpecialite}
+                    onChange={(e) => setCustomSpecialite(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); ajouterSpecialiteCustom(); } }}
+                    maxLength={60}
+                    style={{ flex: 1, padding: '10px', borderRadius: '8px', border: '1px solid var(--border-color)', fontSize: '13px', outline: 'none' }}
+                  />
+                  <button type="button" onClick={ajouterSpecialiteCustom} className="btn btn-outline"
+                    style={{ padding: '0 14px', display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '12px' }}>
+                    <FaPlus size={10} /> Ajouter
+                  </button>
+                </div>
+                {errors.specialites && <span style={{ color: '#ef4444', fontSize: '12px' }}>{errors.specialites}</span>}
+              </div>
             </>
           )}
 
-          <button type="submit" className="btn btn-primary" disabled={isLoading} style={{ marginTop: '8px', padding: '12px', justifyContent: 'center' }}>
+          <button type="submit" className="btn btn-primary" disabled={isLoading}
+            style={{ marginTop: '8px', padding: '12px', justifyContent: 'center' }}>
             {isLoading ? 'Envoi en cours...' : 'Envoyer la demande'}
           </button>
-          <button type="button" onClick={onBack} style={{ background: 'none', border: 'none', color: 'var(--text-muted)', fontSize: '13px', cursor: 'pointer' }}>
+          <button type="button" onClick={onBack}
+            style={{ background: 'none', border: 'none', color: 'var(--text-muted)', fontSize: '13px', cursor: 'pointer' }}>
             ← Retour à la connexion
           </button>
         </form>
@@ -137,15 +371,20 @@ export default function RequestAccount({ onBack }) {
   );
 }
 
-function Field({ icon, label, type = 'text', value, onChange, required = true }) {
+function Field({ icon, label, type = 'text', value, onChange, required = true, error }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
       <label style={{ fontSize: '13px', fontWeight: '600' }}>{label}</label>
       <div style={{ position: 'relative' }}>
         <span style={{ position: 'absolute', top: '13px', left: '14px', color: 'var(--text-muted)' }}>{icon}</span>
         <input type={type} value={value} onChange={(e) => onChange(e.target.value)} required={required}
-          style={{ width: '100%', padding: '12px 12px 12px 40px', borderRadius: '8px', border: '1px solid var(--border-color)', fontSize: '14px', outline: 'none' }} />
+          style={{
+            width: '100%', padding: '12px 12px 12px 40px', borderRadius: '8px',
+            border: error ? '1px solid #ef4444' : '1px solid var(--border-color)',
+            fontSize: '14px', outline: 'none',
+          }} />
       </div>
+      {error && <span style={{ color: '#ef4444', fontSize: '12px' }}>{error}</span>}
     </div>
   );
 }
