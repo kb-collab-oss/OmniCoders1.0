@@ -182,6 +182,7 @@ router.get('/classes/:classeId/notes', ...protection, async (req, res) => {
     const result = await pool.query(
       `SELECT
          n.id AS note_id,
+          n.matiere_id,
          e.id AS eleve_id,
          e.nom AS nom_eleve,
          e.prenom AS prenom_eleve,
@@ -2188,5 +2189,67 @@ router.get('/statistiques', ...protection, async (req, res) => {
     return repondreErreurServeur(res, err, 'Erreur lors de la récupération des statistiques');
   }
 });
+// GET /api/enseignant/periodes
+router.get('/periodes', ...protection, async (req, res) => {
+  try {
+    const result = await pool.query(
+      `SELECT
+         id,
+         nom,
+         to_char(debut, 'YYYY-MM-DD') AS debut,
+         to_char(fin, 'YYYY-MM-DD') AS fin,
+         verrouillee
+       FROM periode
+       WHERE etablissement_id = $1
+       ORDER BY periode.debut`,
+      [req.enseignant.etablissement_id]
+    );
 
+    return res.status(200).json({ periodes: result.rows });
+  } catch (err) {
+    logger.error('Erreur consultation périodes :', {
+      error: err.message,
+      code: err.code
+    });
+    return repondreErreurServeur(res, err, 'Erreur lors de la récupération des périodes');
+  }
+});
+
+// GET /api/enseignant/messages/contacts
+// Parents autorisés des élèves des classes de l'enseignant.
+router.get('/messages/contacts', ...protection, async (req, res) => {
+  try {
+    const result = await pool.query(
+      `SELECT DISTINCT
+         u.id AS utilisateur_id,
+         p.nom,
+         p.prenom
+       FROM parent p
+       JOIN utilisateur u ON u.id = p.utilisateur_id
+       JOIN parent_eleve pe ON pe.parent_id = p.id
+       JOIN eleve e ON e.id = pe.eleve_id
+       JOIN classe c ON c.id = e.classe_id
+       JOIN affectation a
+         ON a.classe_id = c.id
+        AND a.annee_scolaire = c.annee_scolaire
+       WHERE a.enseignant_id = $1
+         AND c.etablissement_id = $2
+         AND e.etablissement_id = $2
+         AND u.etablissement_id = $2
+         AND e.statut = 'actif'
+         AND u.actif = TRUE
+         AND pe.droit_messages = TRUE
+       ORDER BY p.nom, p.prenom`,
+      [req.enseignant.id, req.enseignant.etablissement_id]
+    );
+
+    return res.status(200).json({ contacts: result.rows });
+  } catch (err) {
+    logger.error('Erreur consultation contacts :', {
+      error: err.message,
+      code: err.code
+    });
+    return repondreErreurServeur(res, err, 'Erreur lors de la récupération des contacts');
+  }
+});
 module.exports = router;
