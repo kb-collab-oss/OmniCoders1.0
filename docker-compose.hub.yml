@@ -15,8 +15,9 @@ services:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD requis}
       POSTGRES_DB: carnet_scolaire
+    volumes:
+      - db_data:/var/lib/postgresql/data
     healthcheck:
-      # -h 127.0.0.1 : n'est « prêt » qu'une fois le seed chargé (le serveur temporaire d'initialisation n'écoute pas en TCP)
       test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U postgres -d carnet_scolaire']
       interval: 5s
       timeout: 5s
@@ -46,3 +47,5 @@ services:
       - '8080:80'
     depends_on:
       - backend
+volumes:
+  db_data:
