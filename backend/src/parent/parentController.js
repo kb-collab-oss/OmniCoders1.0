@@ -2,6 +2,7 @@ const pool = require('../config/db');
 const { parsePositiveInt, handleDbError } = require('./parentAccess');
 
 const MAX_MOTIF_LENGTH = 1000;
+const REPONSES_AUTORISATION_VALIDES = ['accord', 'refus'];
 
 async function getMesEnfants(req, res) {
   try {
@@ -123,9 +124,178 @@ async function justifierAbsence(req, res) {
   }
 }
 
+async function getDevoirsEnfant(req, res) {
+  try {
+    const eleveId = req.eleveAccess.eleve_id;
+    const result = await pool.query(
+      `SELECT d.id, d.intitule, d.contenu, d.echeance, d.cree_le,
+              m.libelle AS matiere,
+              ens.nom AS enseignant_nom, ens.prenom AS enseignant_prenom
+       FROM devoir d
+       JOIN eleve e ON e.classe_id = d.classe_id
+       JOIN classe c ON c.id = d.classe_id
+       JOIN matiere m ON m.id = d.matiere_id
+       JOIN enseignant ens ON ens.id = d.enseignant_id
+       WHERE e.id = $1
+         AND e.etablissement_id = $2
+         AND c.etablissement_id = $2
+         AND d.supprime_le IS NULL
+       ORDER BY d.echeance ASC NULLS LAST, d.cree_le DESC, d.id DESC`,
+      [eleveId, req.parent.etablissement_id]
+    );
+    return res.json(result.rows);
+  } catch (err) {
+    return handleDbError(err, res, req, 'parent_get_devoirs_error', 'Erreur serveur');
+  }
+}
+
+async function getEmploiDuTempsEnfant(req, res) {
+  try {
+    const eleveId = req.eleveAccess.eleve_id;
+    const result = await pool.query(
+      `SELECT edt.id, edt.jour, edt.heure_debut, edt.heure_fin,
+              edt.salle, edt.recurrence,
+              m.libelle AS matiere,
+              ens.nom AS enseignant_nom, ens.prenom AS enseignant_prenom
+       FROM emploi_du_temps edt
+       JOIN eleve e ON e.classe_id = edt.classe_id
+       JOIN classe c ON c.id = edt.classe_id
+       JOIN matiere m ON m.id = edt.matiere_id
+       JOIN enseignant ens ON ens.id = edt.enseignant_id
+       WHERE e.id = $1
+         AND e.etablissement_id = $2
+         AND c.etablissement_id = $2
+       ORDER BY CASE edt.jour
+                  WHEN 'lundi' THEN 1
+                  WHEN 'mardi' THEN 2
+                  WHEN 'mercredi' THEN 3
+                  WHEN 'jeudi' THEN 4
+                  WHEN 'vendredi' THEN 5
+                  WHEN 'samedi' THEN 6
+                  WHEN 'dimanche' THEN 7
+                  ELSE 8
+                END,
+                edt.heure_debut ASC,
+                edt.id ASC`,
+      [eleveId, req.parent.etablissement_id]
+    );
+    return res.json(result.rows);
+  } catch (err) {
+    return handleDbError(err, res, req, 'parent_get_edt_error', 'Erreur serveur');
+  }
+}
+
+async function getAutorisationsEnfant(req, res) {
+  try {
+    const eleveId = req.eleveAccess.eleve_id;
+    const result = await pool.query(
+      `SELECT a.id, a.titre, a.description, a.date_limite,
+              ar.eleve_id, ar.parent_id, ar.reponse, ar.date_signature,
+              COALESCE(ens.prenom || ' ' || ens.nom, u.email) AS createur
+       FROM autorisation_reponse ar
+       JOIN autorisation a ON a.id = ar.autorisation_id
+       JOIN utilisateur u ON u.id = a.createur_id
+       LEFT JOIN enseignant ens ON ens.utilisateur_id = u.id
+       WHERE ar.eleve_id = $1
+         AND u.etablissement_id = $2
+       ORDER BY a.date_limite ASC NULLS LAST, a.id DESC`,
+      [eleveId, req.parent.etablissement_id]
+    );
+    return res.json(result.rows);
+  } catch (err) {
+    return handleDbError(err, res, req, 'parent_get_autorisations_error', 'Erreur serveur');
+  }
+}
+
+async function repondreAutorisation(req, res) {
+  if (!req.eleveAccess.droit_signature) {
+    return res.status(403).json({
+      error: "Vous n'avez pas le droit de signer les autorisations pour cet élève",
+    });
+  }
+
+  const autorisationId = parsePositiveInt(req.params.autorisationId);
+  if (autorisationId === null) {
+    return res.status(400).json({
+      error: "Identifiant d'autorisation invalide",
+    });
+  }
+
+  const reponse = req.body && req.body.reponse;
+  if (typeof reponse !== 'string' || !REPONSES_AUTORISATION_VALIDES.includes(reponse)) {
+    return res.status(400).json({
+      error: "Réponse invalide ('accord' ou 'refus' attendu)",
+    });
+  }
+
+  try {
+    const result = await pool.query(
+      `UPDATE autorisation_reponse ar
+       SET reponse = $1,
+           parent_id = $2,
+           date_signature = now()
+       FROM autorisation a
+       JOIN utilisateur u ON u.id = a.createur_id
+       WHERE ar.autorisation_id = a.id
+         AND ar.autorisation_id = $3
+         AND ar.eleve_id = $4
+         AND u.etablissement_id = $5
+         AND ar.reponse = 'en_attente'
+         AND (a.date_limite IS NULL OR a.date_limite >= CURRENT_DATE)
+       RETURNING ar.autorisation_id, ar.eleve_id, ar.parent_id,
+                 ar.reponse, ar.date_signature`,
+      [
+        reponse,
+        req.parent.id,
+        autorisationId,
+        req.eleveAccess.eleve_id,
+        req.parent.etablissement_id,
+      ]
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({
+        error: 'Autorisation introuvable, expirée ou déjà signée',
+      });
+    }
+
+    return res.json(result.rows[0]);
+  } catch (err) {
+    return handleDbError(err, res, req, 'parent_repondre_autorisation_error', 'Erreur serveur');
+  }
+}
+
+async function getIncidentsEnfant(req, res) {
+  try {
+    const eleveId = req.eleveAccess.eleve_id;
+    const result = await pool.query(
+      `SELECT i.id, i.type, i.date_incident, i.description, i.gravite,
+              COALESCE(ens.prenom || ' ' || ens.nom, u.email) AS declarant
+       FROM incident i
+       JOIN incident_eleve ie ON ie.incident_id = i.id
+       JOIN utilisateur u ON u.id = i.declarant_id
+       LEFT JOIN enseignant ens ON ens.utilisateur_id = u.id
+       WHERE ie.eleve_id = $1
+         AND u.etablissement_id = $2
+         AND i.visible_familles = TRUE
+         AND i.supprime_le IS NULL
+       ORDER BY i.date_incident DESC, i.id DESC`,
+      [eleveId, req.parent.etablissement_id]
+    );
+    return res.json(result.rows);
+  } catch (err) {
+    return handleDbError(err, res, req, 'parent_get_incidents_error', 'Erreur serveur');
+  }
+}
+
 module.exports = {
   getMesEnfants,
   getNotesEnfant,
   getAbsencesEnfant,
   justifierAbsence,
+  getDevoirsEnfant,
+  getEmploiDuTempsEnfant,
+  getAutorisationsEnfant,
+  repondreAutorisation,
+  getIncidentsEnfant,
 };
