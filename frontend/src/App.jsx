@@ -4,6 +4,7 @@ import Landing from './components/Landing';
 import Login from './components/Login';
 import SuperAdminDashboard from './components/SuperAdminDashboard';
 import RequestAccount from './components/RequestAccount';
+import EleveApp from './eleve/EleveApp';
 
 export default function App() {
   const [user, setUser] = useState(() => {
@@ -37,6 +38,8 @@ export default function App() {
       {user ? (
         user.role === 'super_admin' ? (
           <SuperAdminDashboard onLogout={handleLogout} />
+        ) : user.role === 'eleve' ? (
+          <EleveApp onLogout={handleLogout} />
         ) : (
           <div style={{ padding: '50px', textAlign: 'center' }}>
             <h1>Rôle non pris en charge.</h1>
