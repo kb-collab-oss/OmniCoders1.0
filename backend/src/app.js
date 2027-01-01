@@ -5,13 +5,14 @@ const rateLimit = require('express-rate-limit');
 
 const healthRoutes = require('./routes/health');
 const authRoutes = require('./routes/auth');
-const adminRequestsRoutes = require('./routes/admin-requests');
-const settingsRoutes = require('./routes/settings');
-const meRoutes = require('./routes/me');
-const requestsRoutes = require('./routes/requests');
-const auditLogsRoutes = require('./routes/audit-logs');
 const twoFaRoutes = require('./routes/2fa');
+const adminRequestsRoutes = require('./routes/admin-requests');
+const requestsRoutes = require('./routes/requests');
+const settingsRoutes = require('./routes/settings');
+const enseignantRoutes = require('./routes/enseignant');
+const auditLogsRoutes = require('./routes/audit-logs');
 const etablissementsRoutes = require('./routes/etablissements');
+const meRoutes = require('./routes/me');
 const { errorHandler } = require('./middleware/error');
 
 const app = express();
@@ -20,7 +21,6 @@ app.use(helmet({ contentSecurityPolicy: false }));
 app.use(cors());
 app.use(express.json());
 
-// Rate limiting (désactivé en test/dev via DISABLE_RATE_LIMIT=true ou NODE_ENV=test)
 const rateLimitDisabled =
   process.env.NODE_ENV === 'test' || process.env.DISABLE_RATE_LIMIT === 'true';
 
@@ -50,11 +50,12 @@ app.use('/api/health', healthRoutes);
 app.use('/api/auth', authRoutes);
 app.use('/api/auth/2fa', twoFaRoutes);
 app.use('/api/admin-requests', adminRequestsRoutes);
-app.use('/api/settings', settingsRoutes);
-app.use('/api/me', meRoutes);
-app.use('/api/requests', requestsRoutes);
 app.use('/api/audit-logs', auditLogsRoutes);
+app.use('/api/requests', requestsRoutes);
 app.use('/api/etablissements', etablissementsRoutes);
+app.use('/api/me', meRoutes);
+app.use('/api/settings', settingsRoutes);
+app.use('/api/enseignant', enseignantRoutes);
 
 app.use((req, res) => {
   res.status(404).json({ error: 'Route non trouvée' });
