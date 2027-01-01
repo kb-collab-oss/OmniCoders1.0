@@ -1,10 +1,14 @@
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { Toaster } from 'react-hot-toast';
 import Landing from './components/Landing';
 import Login from './components/Login';
 import SuperAdminDashboard from './components/SuperAdminDashboard';
 import RequestAccount from './components/RequestAccount';
 import EleveApp from './eleve/EleveApp';
+import ErrorBoundary from './components/ErrorBoundary';
+
+// Chargé à la demande : les styles de l'administration ne touchent pas les autres espaces au démarrage.
+const AdminApp = lazy(() => import('./admin/AdminApp'));
 
 export default function App() {
   const [user, setUser] = useState(() => {
@@ -38,6 +42,12 @@ export default function App() {
       {user ? (
         user.role === 'super_admin' ? (
           <SuperAdminDashboard onLogout={handleLogout} />
+        ) : user.role === 'administration' ? (
+          <ErrorBoundary>
+            <Suspense fallback={<p>Chargement…</p>}>
+              <AdminApp user={user} onLogout={handleLogout} />
+            </Suspense>
+          </ErrorBoundary>
         ) : user.role === 'eleve' ? (
           <EleveApp onLogout={handleLogout} />
         ) : (
