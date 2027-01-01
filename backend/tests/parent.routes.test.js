@@ -1,5 +1,11 @@
 jest.mock('../src/middleware/audit', () => ({
-  auditAccess: jest.fn(() => (req, res, next) => next()),
+  auditAccess: jest.fn((options) => {
+    function auditMiddleware(req, res, next) {
+      next();
+    }
+    auditMiddleware._auditOptions = options;
+    return auditMiddleware;
+  }),
 }));
 jest.mock('../src/config/db', () => {
   const mockClient = {
@@ -863,4 +869,74 @@ test('POST /api/parent/messages retourne 503 si la base est indisponible', async
     .send({ destinataire_id: 30, contenu: 'Bonjour' });
 
   expect(res.status).toBe(503);
+});
+
+describe('Audit logging (ordre des middlewares et configuration)', () => {
+  const parentRouter = require('../src/parent/parent');
+  const { authenticate } = require('../src/middleware/auth');
+  const { requireParent } = require('../src/parent/parentAccess');
+
+  const expectedAuditRoutes = [
+    ['get', '/eleves', 'READ_ENFANTS', 'eleve', null],
+    ['get', '/eleves/:eleveId/notes', 'LECTURE_NOTES', 'note', 'eleveId'],
+    ['get', '/eleves/:eleveId/absences', 'LECTURE_ABSENCES', 'absence', 'eleveId'],
+    [
+      'post',
+      '/eleves/:eleveId/absences/:absenceId/justifier',
+      'JUSTIFIER_ABSENCE',
+      'absence',
+      'absenceId',
+    ],
+    ['get', '/eleves/:eleveId/devoirs', 'LECTURE_DEVOIRS', 'devoir', 'eleveId'],
+    [
+      'get',
+      '/eleves/:eleveId/emploi-du-temps',
+      'LECTURE_EMPLOI_DU_TEMPS',
+      'emploi_du_temps',
+      'eleveId',
+    ],
+    ['get', '/eleves/:eleveId/autorisations', 'LECTURE_AUTORISATIONS', 'autorisation', 'eleveId'],
+    [
+      'post',
+      '/eleves/:eleveId/autorisations/:autorisationId/repondre',
+      'SIGNER_AUTORISATION',
+      'autorisation',
+      'autorisationId',
+    ],
+    ['get', '/eleves/:eleveId/incidents', 'LECTURE_INCIDENTS', 'incident', 'eleveId'],
+    ['get', '/messages/recus', 'READ_MESSAGES_RECUS', 'message', null],
+    ['get', '/messages/envoyes', 'READ_MESSAGES_ENVOYES', 'message', null],
+    ['get', '/circulaires', 'READ_CIRCULAIRES', 'message', null],
+    ['patch', '/messages/:messageId/lu', 'MARK_READ', 'message', 'messageId'],
+    ['post', '/messages', 'SEND_MESSAGE', 'message', null],
+  ];
+
+  test('aucun middleware global router.use(authenticate, requireParent) ne reste actif', () => {
+    const routes = parentRouter.stack.filter((layer) => layer.route);
+    expect(routes).toHaveLength(14);
+    expect(parentRouter.stack).toHaveLength(14);
+  });
+
+  test.each(expectedAuditRoutes)(
+    '%s %s place auditAccess avant authenticate avec la bonne config (%s)',
+    (method, path, action, ressource, idParam) => {
+      const layer = parentRouter.stack.find(
+        (l) => l.route && l.route.path === path && l.route.methods[method]
+      );
+      expect(layer).toBeDefined();
+
+      const handlers = layer.route.stack.map((s) => s.handle);
+      expect(handlers[0].name).toBe('auditMiddleware');
+      expect(handlers[1]).toBe(authenticate);
+      expect(handlers[2]).toBe(requireParent);
+
+      const opts = handlers[0]._auditOptions;
+      expect(opts).toMatchObject({ action, ressource });
+
+      if (idParam) {
+        expect(typeof opts.getResourceId).toBe('function');
+        expect(opts.getResourceId({ params: { [idParam]: '42' } })).toBe('42');
+      }
+    }
+  );
 });

@@ -48,7 +48,7 @@ async function lastAudit(filter) {
 }
 
 describe('Traçabilité (journal_audit)', () => {
-  test.skip('Parent B → notes de Yacine : 403 journalisé avec decision=refuse', async () => {
+  test('Parent B → notes de Yacine : 403 journalisé avec decision=refuse', async () => {
     const token = await getToken('parent.b@ecole.test');
     const res = await fetch(`${API}/parent/eleves/${ID_ELEVE_YACINE}/notes`, {
       headers: { Authorization: `Bearer ${token}` },
@@ -67,7 +67,7 @@ describe('Traçabilité (journal_audit)', () => {
     expect(row.utilisateur_id).not.toBeNull();
   });
 
-  test.skip('Parent A → notes de Yacine : 200 journalisé avec decision=autorise', async () => {
+  test('Parent A → notes de Yacine : 200 journalisé avec decision=autorise', async () => {
     const token = await getToken('parent.a@ecole.test');
     const res = await fetch(`${API}/parent/eleves/${ID_ELEVE_YACINE}/notes`, {
       headers: { Authorization: `Bearer ${token}` },
