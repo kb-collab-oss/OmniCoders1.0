@@ -230,45 +230,38 @@ useEffect(() => {
   }, [page, contactActif]);
 
   // Envoyer un message réellement enregistré dans PostgreSQL
-const envoyer = async (contactId, texte) => {
+
+ // Marquer les messages reçus comme lus
+  const envoyer = async (contactId, texte) => {
   try {
-    await envoyerMessageChat(Number(contactId), texte, session.token);
-
-    const resultat = await obtenirMessagesEnvoyes(session.token);
-    const messagesEnvoyes = resultat.messages || [];
-
-    const messageEnvoye = messagesEnvoyes.find(
-      (m) =>
-        Number(m.destinataire_id) === Number(contactId) &&
-        m.contenu === texte
+    const resultat = await envoyerMessageChat(
+      Number(contactId),
+      texte,
+      session.token
     );
+    const messageEnvoye = resultat.messageEnvoye;
 
-    if (messageEnvoye) {
-      setMessages((anciens) => ({
-        ...anciens,
-        [contactId]: [
-          ...(anciens[contactId] || []),
-          {
-            id: messageEnvoye.id,
-            de: "moi",
-            texte: messageEnvoye.contenu,
-            heure: new Date(messageEnvoye.date_envoi).toLocaleTimeString(
-              "fr-FR",
-              { hour: "2-digit", minute: "2-digit" }
-            ),
-            date: new Date(messageEnvoye.date_envoi),
-          },
-        ],
-      }));
-    }
+    setMessages((anciens) => ({
+      ...anciens,
+      [contactId]: [
+        ...(anciens[contactId] || []),
+        {
+          id: messageEnvoye.id,
+          de: "moi",
+          texte: messageEnvoye.contenu,
+          heure: new Date(messageEnvoye.date_envoi).toLocaleTimeString(
+            "fr-FR",
+            { hour: "2-digit", minute: "2-digit" }
+          ),
+          date: new Date(messageEnvoye.date_envoi),
+        },
+      ],
+    }));
   } catch (erreur) {
     console.error("Erreur lors de l'envoi du message :", erreur);
     alert("Impossible d'envoyer le message.");
   }
 };
-
-
- // Marquer les messages reçus comme lus
 useEffect(() => {
   if (page !== "chat" || !contactActif || !session?.token) {
     return;
