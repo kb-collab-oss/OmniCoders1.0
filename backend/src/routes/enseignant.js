@@ -57,7 +57,8 @@ const router = express.Router();
 const protection = [authenticate, requireEnseignant];
 
 // GET /api/enseignant/profil
-router.get('/profil', (req, res) => {
+router.get('/profil', ...protection, (req, res) => {
+  
   res.status(200).json({
     message: 'Profil enseignant récupéré avec succès',
     enseignant: req.enseignant
