@@ -54,7 +54,7 @@ const router = express.Router();
 
 // Toutes les routes enseignant nécessitent une authentification
 // et un profil enseignant actif.
-router.use(authenticate, requireEnseignant);
+const protection = [authenticate, requireEnseignant];
 
 // GET /api/enseignant/profil
 router.get('/profil', (req, res) => {
@@ -65,7 +65,7 @@ router.get('/profil', (req, res) => {
 });
 
 // GET /api/enseignant/classes
-router.get('/classes', async (req, res) => {
+router.get('/classes', ...protection, async (req, res) => {
   try {
     const result = await pool.query(
       `SELECT
@@ -100,7 +100,7 @@ router.get('/classes', async (req, res) => {
   }
 });
 // GET /api/enseignant/classes/:classeId/eleves
-router.get('/classes/:classeId/eleves', async (req, res) => {
+router.get('/classes/:classeId/eleves', ...protection, async (req, res) => {
   const { classeId } = req.params;
 
   if (!/^\d+$/.test(classeId)) {
@@ -167,7 +167,7 @@ router.get('/classes/:classeId/eleves', async (req, res) => {
   }
 });
 // GET /api/enseignant/classes/:classeId/notes?periodeId=4
-router.get('/classes/:classeId/notes', async (req, res) => {
+router.get('/classes/:classeId/notes', ...protection, async (req, res) => {
   const { classeId } = req.params;
   const { periodeId } = req.query;
 
@@ -238,7 +238,7 @@ router.get('/classes/:classeId/notes', async (req, res) => {
 
 // POST /api/enseignant/classes/:classeId/notes
 // Ajouter une note pour un élève de la classe.
-router.post(   '/classes/:classeId/notes',   auditAccess({     action: 'CREATE_NOTE',     ressource: 'note'   }),   async (req, res) => {
+router.post(   '/classes/:classeId/notes',   auditAccess({     action: 'CREATE_NOTE',     ressource: 'note'   }),   ...protection, async (req, res) => {
   const { classeId } = req.params;
 
   const {
@@ -451,7 +451,7 @@ router.post(   '/classes/:classeId/notes',   auditAccess({     action: 'CREATE_N
 
 // PUT /api/enseignant/classes/:classeId/notes/:noteId
 // Modifier une note qui n'a pas encore été publiée.
-router.put(   '/classes/:classeId/notes/:noteId',   auditAccess({     action: 'UPDATE_NOTE',     ressource: 'note',     getResourceId: (req) => req.params.noteId   }),   async (req, res) => {
+router.put(   '/classes/:classeId/notes/:noteId',   auditAccess({     action: 'UPDATE_NOTE',     ressource: 'note',     getResourceId: (req) => req.params.noteId   }),   ...protection, async (req, res) => {
   const { classeId, noteId } = req.params;
 
   const {
@@ -642,7 +642,7 @@ router.put(   '/classes/:classeId/notes/:noteId',   auditAccess({     action: 'U
 
 // PUT /api/enseignant/classes/:classeId/notes/:noteId/publier
 // Publier une note appartenant à l'enseignant.
-router.put(   '/classes/:classeId/notes/:noteId/publier',   auditAccess({     action: 'PUBLISH_NOTE',     ressource: 'note',     getResourceId: (req) => req.params.noteId   }),   async (req, res) => {
+router.put(   '/classes/:classeId/notes/:noteId/publier',   auditAccess({     action: 'PUBLISH_NOTE',     ressource: 'note',     getResourceId: (req) => req.params.noteId   }),   ...protection, async (req, res) => {
   const { classeId, noteId } = req.params;
 
   // 1. Vérification des identifiants
@@ -716,7 +716,7 @@ router.put(   '/classes/:classeId/notes/:noteId/publier',   auditAccess({     ac
 });
 // GET /api/enseignant/classes/:classeId/absences
 // Consulter les absences et retards des élèves d'une classe.
-router.get('/classes/:classeId/absences', async (req, res) => {
+router.get('/classes/:classeId/absences', ...protection, async (req, res) => {
   const { classeId } = req.params;
 
   // 1. Vérifier l'identifiant de la classe
@@ -777,7 +777,7 @@ router.get('/classes/:classeId/absences', async (req, res) => {
 });
 // POST /api/enseignant/classes/:classeId/absences
 // Enregistrer une absence ou un retard.
-router.post(   '/classes/:classeId/absences',   auditAccess({     action: 'CREATE_ABSENCE',     ressource: 'absence'   }),   async (req, res) => {
+router.post(   '/classes/:classeId/absences',   auditAccess({     action: 'CREATE_ABSENCE',     ressource: 'absence'   }),   ...protection, async (req, res) => {
   const { classeId } = req.params;
 
   const {
@@ -912,7 +912,7 @@ router.post(   '/classes/:classeId/absences',   auditAccess({     action: 'CREAT
 // ======================================================
 
 // GET /api/enseignant/classes/:classeId/devoirs
-router.get('/classes/:classeId/devoirs', async (req, res) => {
+router.get('/classes/:classeId/devoirs', ...protection, async (req, res) => {
   const classeId = Number(req.params.classeId);
 
   if (!Number.isInteger(classeId) || classeId <= 0) {
@@ -975,7 +975,7 @@ router.get('/classes/:classeId/devoirs', async (req, res) => {
 });
 
 // POST /api/enseignant/classes/:classeId/devoirs
-router.post(   '/classes/:classeId/devoirs',   auditAccess({     action: 'CREATE_DEVOIR',     ressource: 'devoir'   }),   async (req, res) => {
+router.post(   '/classes/:classeId/devoirs',   auditAccess({     action: 'CREATE_DEVOIR',     ressource: 'devoir'   }),   ...protection, async (req, res) => {
   const classeId = Number(req.params.classeId);
   const {   matiereId,   intitule,   contenu = '',   echeance = null } = req.body || {};
 
@@ -1055,7 +1055,7 @@ router.post(   '/classes/:classeId/devoirs',   auditAccess({     action: 'CREATE
 });
 
 // PUT /api/enseignant/classes/:classeId/devoirs/:devoirId
-router.put(   '/classes/:classeId/devoirs/:devoirId',   auditAccess({     action: 'UPDATE_DEVOIR',     ressource: 'devoir',     getResourceId: (req) => req.params.devoirId   }),   async (req, res) => {
+router.put(   '/classes/:classeId/devoirs/:devoirId',   auditAccess({     action: 'UPDATE_DEVOIR',     ressource: 'devoir',     getResourceId: (req) => req.params.devoirId   }),   ...protection, async (req, res) => {
   const classeId = Number(req.params.classeId);
   const devoirId = Number(req.params.devoirId);
   const {   matiereId,   intitule,   contenu = '',   echeance = null } = req.body || {};
@@ -1136,7 +1136,7 @@ router.put(   '/classes/:classeId/devoirs/:devoirId',   auditAccess({     action
 // ======================================================
 
 // GET /api/enseignant/emploi-du-temps
-router.get('/emploi-du-temps', async (req, res) => {
+router.get('/emploi-du-temps', ...protection, async (req, res) => {
   try {
     const result = await pool.query(
       `SELECT
@@ -1190,7 +1190,7 @@ router.get('/emploi-du-temps', async (req, res) => {
 
 // GET /api/enseignant/messages/recus
 // Consulter uniquement les messages reçus par l'enseignant.
-router.get('/messages/recus', async (req, res) => {
+router.get('/messages/recus', ...protection, async (req, res) => {
   try {
     const result = await pool.query(
       `SELECT
@@ -1225,7 +1225,7 @@ router.get('/messages/recus', async (req, res) => {
 
 // GET /api/enseignant/messages/envoyes
 // Consulter uniquement les messages envoyés par l'enseignant.
-router.get('/messages/envoyes', async (req, res) => {
+router.get('/messages/envoyes', ...protection, async (req, res) => {
   try {
     const result = await pool.query(
       `SELECT
@@ -1260,7 +1260,7 @@ router.get('/messages/envoyes', async (req, res) => {
 
 // POST /api/enseignant/messages
 // Envoyer un message à un parent autorisé ou à l'administration.
-router.post(   '/messages',   auditAccess({     action: 'SEND_MESSAGE',     ressource: 'message'   }),   async (req, res) => {
+router.post(   '/messages',   auditAccess({     action: 'SEND_MESSAGE',     ressource: 'message'   }),   ...protection, async (req, res) => {
   const { destinataireId, objet, contenu } = req.body || {};
 
   // 1. Vérification du destinataire
@@ -1404,7 +1404,7 @@ router.post(   '/messages',   auditAccess({     action: 'SEND_MESSAGE',     ress
 
 // PUT /api/enseignant/messages/:messageId/lire
 // Marquer comme lu uniquement un message reçu par l'enseignant.
-router.put(   '/messages/:messageId/lire',   auditAccess({     action: 'READ_MESSAGE',     ressource: 'message',     getResourceId: (req) => req.params.messageId   }),   async (req, res) => {
+router.put(   '/messages/:messageId/lire',   auditAccess({     action: 'READ_MESSAGE',     ressource: 'message',     getResourceId: (req) => req.params.messageId   }),   ...protection, async (req, res) => {
   const { messageId } = req.params;
 
   if (!/^[1-9]\d*$/.test(messageId)) {
@@ -1456,7 +1456,7 @@ router.put(   '/messages/:messageId/lire',   auditAccess({     action: 'READ_MES
 
 // POST /api/enseignant/autorisations
 // Créer une autorisation pour les élèves d'une classe affectée.
-router.post(   '/autorisations',   auditAccess({     action: 'CREATE_AUTORISATION',     ressource: 'autorisation'   }),   async (req, res) => {
+router.post(   '/autorisations',   auditAccess({     action: 'CREATE_AUTORISATION',     ressource: 'autorisation'   }),   ...protection, async (req, res) => {
   const {
     classeId,
     eleveIds,
@@ -1641,7 +1641,7 @@ router.post(   '/autorisations',   auditAccess({     action: 'CREATE_AUTORISATIO
 
 // GET /api/enseignant/autorisations
 // Consulter les autorisations créées par l'enseignant.
-router.get('/autorisations', async (req, res) => {
+router.get('/autorisations', ...protection, async (req, res) => {
   try {
     const result = await pool.query(
       `SELECT
@@ -1706,7 +1706,7 @@ router.get('/autorisations', async (req, res) => {
 // POST /api/enseignant/incidents
 // Signaler un incident concernant un ou plusieurs élèves
 // de ses classes affectées.
-router.post(   '/incidents',   auditAccess({     action: 'CREATE_INCIDENT',     ressource: 'incident'   }),   async (req, res) => {
+router.post(   '/incidents',   auditAccess({     action: 'CREATE_INCIDENT',     ressource: 'incident'   }),   ...protection, async (req, res) => {
   const {
     eleveIds,
     dateIncident,
@@ -1877,7 +1877,7 @@ router.post(   '/incidents',   auditAccess({     action: 'CREATE_INCIDENT',     
 
 // GET /api/enseignant/incidents
 // Consulter les incidents concernant ses propres élèves.
-router.get('/incidents', async (req, res) => {
+router.get('/incidents', ...protection, async (req, res) => {
   try {
     const result = await pool.query(
       `SELECT
@@ -1939,7 +1939,7 @@ router.get('/incidents', async (req, res) => {
 
 // GET /api/enseignant/dashboard
 // Consulter les indicateurs de ses classes affectées.
-router.get('/dashboard', async (req, res) => {
+router.get('/dashboard', ...protection, async (req, res) => {
   try {
     const result = await pool.query(
       `SELECT
@@ -2048,7 +2048,7 @@ router.get('/dashboard', async (req, res) => {
 
 // GET /api/enseignant/statistiques
 // Consulte les moyennes et l'assiduité de ses classes.
-router.get('/statistiques', async (req, res) => {
+router.get('/statistiques', ...protection, async (req, res) => {
   try {
     const enseignantId = req.enseignant.id;
     const etablissementId = req.enseignant.etablissement_id;
