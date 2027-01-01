@@ -107,6 +107,74 @@ async function getMessagesEnvoyes(req, res) {
   }
 }
 
+async function getDestinataires(req, res) {
+  try {
+    const result = await pool.query(
+      `SELECT u.id,
+              u.role,
+              u.email,
+              CASE
+                WHEN u.role = 'enseignant'
+                  THEN COALESCE(NULLIF(TRIM(COALESCE(ens.prenom, '') || ' ' || COALESCE(ens.nom, '')), ''), u.email)
+                ELSE 'Administration'
+              END AS nom,
+              COALESCE(
+                STRING_AGG(DISTINCT m.libelle, ', ' ORDER BY m.libelle),
+                CASE WHEN u.role = 'administration' THEN 'Administration / Vie scolaire' ELSE NULL END
+              ) AS details,
+              COALESCE(
+                ARRAY_AGG(DISTINCT e.id) FILTER (WHERE e.id IS NOT NULL),
+                ARRAY[]::INT[]
+              ) AS eleve_ids
+       FROM utilisateur u
+       LEFT JOIN enseignant ens
+         ON ens.utilisateur_id = u.id
+        AND ens.etablissement_id = $2
+       LEFT JOIN affectation aff
+         ON u.role = 'enseignant'
+        AND aff.enseignant_id = ens.id
+       LEFT JOIN matiere m
+         ON m.id = aff.matiere_id
+       LEFT JOIN eleve e
+         ON u.role = 'enseignant'
+        AND e.classe_id = aff.classe_id
+        AND e.etablissement_id = $2
+       LEFT JOIN parent_eleve pe
+         ON u.role = 'enseignant'
+        AND pe.eleve_id = e.id
+        AND pe.parent_id = $1
+        AND pe.droit_acces = TRUE
+        AND pe.droit_messages = TRUE
+       WHERE u.etablissement_id = $2
+         AND u.actif = TRUE
+         AND (
+           (
+             u.role = 'administration'
+             AND EXISTS (
+               SELECT 1
+               FROM parent_eleve pe_adm
+               JOIN eleve e_adm ON e_adm.id = pe_adm.eleve_id
+               WHERE pe_adm.parent_id = $1
+                 AND e_adm.etablissement_id = $2
+                 AND pe_adm.droit_acces = TRUE
+                 AND pe_adm.droit_messages = TRUE
+             )
+           )
+           OR (
+             u.role = 'enseignant'
+             AND pe.eleve_id IS NOT NULL
+           )
+         )
+       GROUP BY u.id, u.role, u.email, ens.prenom, ens.nom
+       ORDER BY CASE u.role WHEN 'administration' THEN 0 ELSE 1 END, nom ASC, u.id ASC`,
+      [req.parent.id, req.parent.etablissement_id]
+    );
+    return res.json(result.rows);
+  } catch (err) {
+    return handleDbError(err, res, req, 'parent_get_destinataires_error', 'Erreur serveur');
+  }
+}
+
 async function marquerMessageLu(req, res) {
   const messageId = parsePositiveInt(req.params.messageId);
   if (messageId === null) {
@@ -284,6 +352,7 @@ module.exports = {
   getMessagesRecus,
   getMessagesEnvoyes,
   getCirculaires,
+  getDestinataires,
   marquerMessageLu,
   envoyerMessage,
 };

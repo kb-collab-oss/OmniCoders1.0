@@ -6,6 +6,7 @@ const {
   getNotesEnfant,
   getAbsencesEnfant,
   justifierAbsence,
+  getJustificatifAbsence,
   getDevoirsEnfant,
   getEmploiDuTempsEnfant,
   getAutorisationsEnfant,
@@ -16,10 +17,12 @@ const {
   getMessagesRecus,
   getMessagesEnvoyes,
   getCirculaires,
+  getDestinataires,
   marquerMessageLu,
   envoyerMessage,
 } = require('./parentMessagesController');
 const { requireParent, verifierAccesEleve } = require('./parentAccess');
+const { uploadJustificatif } = require('./justificatifUpload');
 const { authenticate } = require('../middleware/auth');
 const { auditAccess } = require('../middleware/audit');
 
@@ -68,7 +71,20 @@ router.post(
   authenticate,
   requireParent,
   verifierAccesEleve,
+  uploadJustificatif,
   justifierAbsence
+);
+router.get(
+  '/eleves/:eleveId/absences/:absenceId/justificatif',
+  auditAccess({
+    action: 'READ_JUSTIFICATIF_ABSENCE',
+    ressource: 'absence',
+    getResourceId: (req) => req.params.absenceId,
+  }),
+  authenticate,
+  requireParent,
+  verifierAccesEleve,
+  getJustificatifAbsence
 );
 router.get(
   '/eleves/:eleveId/devoirs',
@@ -132,6 +148,13 @@ router.get(
 );
 
 // Communication & circulaires
+router.get(
+  '/destinataires',
+  auditAccess({ action: 'READ_DESTINATAIRES', ressource: 'utilisateur' }),
+  authenticate,
+  requireParent,
+  getDestinataires
+);
 router.get(
   '/messages/recus',
   auditAccess({ action: 'READ_MESSAGES_RECUS', ressource: 'message' }),

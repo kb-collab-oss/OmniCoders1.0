@@ -871,6 +871,249 @@ test('POST /api/parent/messages retourne 503 si la base est indisponible', async
   expect(res.status).toBe(503);
 });
 
+describe('Upload et consultation des pièces justificatives (multer)', () => {
+  const { Buffer } = require('buffer');
+  const fs = require('fs');
+  const nodePath = require('path');
+  const { JUSTIFICATIFS_DIR } = require('../src/parent/justificatifUpload');
+
+  function listJustificatifs() {
+    if (!fs.existsSync(JUSTIFICATIFS_DIR)) return [];
+    return fs.readdirSync(JUSTIFICATIFS_DIR);
+  }
+
+  test('POST justifier accepte un PDF multipart, enregistre piece_jointe et écrit le fichier', async () => {
+    pool.query
+      .mockResolvedValueOnce({ rows: [profilParent] })
+      .mockResolvedValueOnce({ rows: [accesComplet] })
+      .mockImplementationOnce((_sql, params) =>
+        Promise.resolve({
+          rows: [
+            {
+              id: 40,
+              statut_justification: 'en_attente',
+              motif_justification: params[1],
+              piece_jointe: params[2],
+            },
+          ],
+        })
+      );
+
+    let savedPath = null;
+    try {
+      const res = await request(app)
+        .post('/api/parent/eleves/11/absences/40/justifier')
+        .field('motif_justification', '  Certificat médical  ')
+        .attach('justificatif', Buffer.from('%PDF-1.4 certificat'), {
+          filename: 'certificat.pdf',
+          contentType: 'application/pdf',
+        });
+
+      expect(res.status).toBe(200);
+      expect(res.body.motif_justification).toBe('Certificat médical');
+      expect(res.body.piece_jointe).toMatch(/^justificatifs\/[0-9a-f-]+\.pdf$/);
+
+      savedPath = nodePath.join(
+        JUSTIFICATIFS_DIR,
+        nodePath.basename(res.body.piece_jointe)
+      );
+      expect(fs.existsSync(savedPath)).toBe(true);
+    } finally {
+      if (savedPath && fs.existsSync(savedPath)) {
+        fs.unlinkSync(savedPath);
+      }
+    }
+  });
+
+  test('POST justifier refuse un type MIME non supporté sans toucher la base', async () => {
+    pool.query
+      .mockResolvedValueOnce({ rows: [profilParent] })
+      .mockResolvedValueOnce({ rows: [accesComplet] });
+
+    const before = listJustificatifs();
+    const res = await request(app)
+      .post('/api/parent/eleves/11/absences/40/justifier')
+      .field('motif_justification', 'Certificat')
+      .attach('justificatif', Buffer.from('hello'), {
+        filename: 'note.txt',
+        contentType: 'text/plain',
+      });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error).toMatch(/Format de fichier non supporté/i);
+    expect(pool.query).toHaveBeenCalledTimes(2);
+    expect(listJustificatifs()).toEqual(before);
+  });
+
+  test('POST justifier refuse un fichier supérieur à 5 Mo', async () => {
+    pool.query
+      .mockResolvedValueOnce({ rows: [profilParent] })
+      .mockResolvedValueOnce({ rows: [accesComplet] });
+
+    const before = listJustificatifs();
+    const oversized = Buffer.alloc(5 * 1024 * 1024 + 16, 0x41);
+
+    const res = await request(app)
+      .post('/api/parent/eleves/11/absences/40/justifier')
+      .field('motif_justification', 'Certificat volumineux')
+      .attach('justificatif', oversized, {
+        filename: 'gros.pdf',
+        contentType: 'application/pdf',
+      });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error).toMatch(/5 Mo/);
+    expect(listJustificatifs()).toEqual(before);
+  });
+
+  test('POST justifier supprime le fichier uploadé si le motif est manquant ou l’absence introuvable', async () => {
+    const before = listJustificatifs();
+
+    pool.query
+      .mockResolvedValueOnce({ rows: [profilParent] })
+      .mockResolvedValueOnce({ rows: [accesComplet] });
+
+    const resEmpty = await request(app)
+      .post('/api/parent/eleves/11/absences/40/justifier')
+      .field('motif_justification', '   ')
+      .attach('justificatif', Buffer.from('%PDF-1.4'), {
+        filename: 'cert.pdf',
+        contentType: 'application/pdf',
+      });
+
+    expect(resEmpty.status).toBe(400);
+    expect(listJustificatifs()).toEqual(before);
+
+    pool.query
+      .mockResolvedValueOnce({ rows: [profilParent] })
+      .mockResolvedValueOnce({ rows: [accesComplet] })
+      .mockResolvedValueOnce({ rows: [] });
+
+    const resNotFound = await request(app)
+      .post('/api/parent/eleves/11/absences/999/justifier')
+      .field('motif_justification', 'Absence introuvable')
+      .attach('justificatif', Buffer.from('%PDF-1.4'), {
+        filename: 'cert.pdf',
+        contentType: 'application/pdf',
+      });
+
+    expect(resNotFound.status).toBe(404);
+    expect(listJustificatifs()).toEqual(before);
+  });
+
+  test('POST justifier refuse un upload multipart si droit_justification est false', async () => {
+    pool.query
+      .mockResolvedValueOnce({ rows: [profilParent] })
+      .mockResolvedValueOnce({
+        rows: [{ ...accesComplet, droit_justification: false }],
+      });
+
+    const before = listJustificatifs();
+    const res = await request(app)
+      .post('/api/parent/eleves/11/absences/40/justifier')
+      .field('motif_justification', 'Certificat')
+      .attach('justificatif', Buffer.from('%PDF-1.4'), {
+        filename: 'cert.pdf',
+        contentType: 'application/pdf',
+      });
+
+    expect(res.status).toBe(403);
+    expect(listJustificatifs()).toEqual(before);
+  });
+
+  test('GET /api/parent/eleves/:eleveId/absences/:absenceId/justificatif renvoie le fichier', async () => {
+    fs.mkdirSync(JUSTIFICATIFS_DIR, { recursive: true });
+    const fileName = 'jest-test-justificatif.pdf';
+    const fullPath = nodePath.join(JUSTIFICATIFS_DIR, fileName);
+    fs.writeFileSync(fullPath, '%PDF-1.4 sample');
+
+    pool.query
+      .mockResolvedValueOnce({ rows: [profilParent] })
+      .mockResolvedValueOnce({ rows: [accesComplet] })
+      .mockResolvedValueOnce({
+        rows: [{ piece_jointe: `justificatifs/${fileName}` }],
+      });
+
+    try {
+      const res = await request(app).get(
+        '/api/parent/eleves/11/absences/40/justificatif'
+      );
+      expect(res.status).toBe(200);
+      expect(res.headers['content-type']).toMatch(/application\/pdf/);
+    } finally {
+      if (fs.existsSync(fullPath)) {
+        fs.unlinkSync(fullPath);
+      }
+    }
+  });
+
+  test('GET justificatif retourne 400 pour un identifiant invalide et 404 si absent', async () => {
+    pool.query
+      .mockResolvedValueOnce({ rows: [profilParent] })
+      .mockResolvedValueOnce({ rows: [accesComplet] });
+
+    const resBadId = await request(app).get(
+      '/api/parent/eleves/11/absences/abc/justificatif'
+    );
+    expect(resBadId.status).toBe(400);
+
+    pool.query
+      .mockResolvedValueOnce({ rows: [profilParent] })
+      .mockResolvedValueOnce({ rows: [accesComplet] })
+      .mockResolvedValueOnce({ rows: [{ piece_jointe: null }] });
+
+    const resNoFile = await request(app).get(
+      '/api/parent/eleves/11/absences/40/justificatif'
+    );
+    expect(resNoFile.status).toBe(404);
+  });
+});
+
+describe('GET /api/parent/destinataires', () => {
+  test('retourne la liste des destinataires autorisés (administration + enseignants)', async () => {
+    const destinataires = [
+      {
+        id: 1,
+        role: 'administration',
+        email: 'admin@ecole.test',
+        nom: 'Administration',
+        details: 'Administration / Vie scolaire',
+        eleve_ids: [],
+      },
+      {
+        id: 30,
+        role: 'enseignant',
+        email: 'prof@ecole.test',
+        nom: 'Samir Benali',
+        details: 'Mathématiques',
+        eleve_ids: [11],
+      },
+    ];
+
+    pool.query
+      .mockResolvedValueOnce({ rows: [profilParent] })
+      .mockResolvedValueOnce({ rows: destinataires });
+
+    const res = await request(app).get('/api/parent/destinataires');
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual(destinataires);
+    expect(pool.query).toHaveBeenLastCalledWith(expect.any(String), [5, 1]);
+  });
+
+  test('retourne 503 si la base est indisponible', async () => {
+    const erreur = new Error('Base indisponible');
+    erreur.code = 'ECONNREFUSED';
+
+    pool.query
+      .mockResolvedValueOnce({ rows: [profilParent] })
+      .mockRejectedValueOnce(erreur);
+
+    const res = await request(app).get('/api/parent/destinataires');
+    expect(res.status).toBe(503);
+  });
+});
+
 describe('Audit logging (ordre des middlewares et configuration)', () => {
   const parentRouter = require('../src/parent/parent');
   const { authenticate } = require('../src/middleware/auth');
@@ -884,6 +1127,13 @@ describe('Audit logging (ordre des middlewares et configuration)', () => {
       'post',
       '/eleves/:eleveId/absences/:absenceId/justifier',
       'JUSTIFIER_ABSENCE',
+      'absence',
+      'absenceId',
+    ],
+    [
+      'get',
+      '/eleves/:eleveId/absences/:absenceId/justificatif',
+      'READ_JUSTIFICATIF_ABSENCE',
       'absence',
       'absenceId',
     ],
@@ -904,6 +1154,7 @@ describe('Audit logging (ordre des middlewares et configuration)', () => {
       'autorisationId',
     ],
     ['get', '/eleves/:eleveId/incidents', 'LECTURE_INCIDENTS', 'incident', 'eleveId'],
+    ['get', '/destinataires', 'READ_DESTINATAIRES', 'utilisateur', null],
     ['get', '/messages/recus', 'READ_MESSAGES_RECUS', 'message', null],
     ['get', '/messages/envoyes', 'READ_MESSAGES_ENVOYES', 'message', null],
     ['get', '/circulaires', 'READ_CIRCULAIRES', 'message', null],
@@ -913,8 +1164,8 @@ describe('Audit logging (ordre des middlewares et configuration)', () => {
 
   test('aucun middleware global router.use(authenticate, requireParent) ne reste actif', () => {
     const routes = parentRouter.stack.filter((layer) => layer.route);
-    expect(routes).toHaveLength(14);
-    expect(parentRouter.stack).toHaveLength(14);
+    expect(routes).toHaveLength(16);
+    expect(parentRouter.stack).toHaveLength(16);
   });
 
   test.each(expectedAuditRoutes)(

@@ -1,5 +1,8 @@
+const fs = require('fs');
+const path = require('path');
 const pool = require('../config/db');
 const { parsePositiveInt, handleDbError } = require('./parentAccess');
+const { JUSTIFICATIFS_DIR, cleanupUploadedFile } = require('./justificatifUpload');
 
 const MAX_MOTIF_LENGTH = 1000;
 const REPONSES_AUTORISATION_VALIDES = ['accord', 'refus'];
@@ -69,6 +72,7 @@ async function getAbsencesEnfant(req, res) {
 
 async function justifierAbsence(req, res) {
   if (!req.eleveAccess.droit_justification) {
+    await cleanupUploadedFile(req.file);
     return res.status(403).json({
       error: "Vous n'avez pas le droit de justifier pour cet élève",
     });
@@ -76,6 +80,7 @@ async function justifierAbsence(req, res) {
 
   const absenceId = parsePositiveInt(req.params.absenceId);
   if (absenceId === null) {
+    await cleanupUploadedFile(req.file);
     return res.status(400).json({
       error: "Identifiant d'absence invalide",
     });
@@ -83,6 +88,7 @@ async function justifierAbsence(req, res) {
 
   const motifRaw = req.body && req.body.motif_justification;
   if (typeof motifRaw !== 'string' || !motifRaw.trim()) {
+    await cleanupUploadedFile(req.file);
     return res.status(400).json({
       error: 'Le motif de justification est requis',
     });
@@ -90,29 +96,52 @@ async function justifierAbsence(req, res) {
 
   const motif = motifRaw.trim();
   if (motif.length > MAX_MOTIF_LENGTH) {
+    await cleanupUploadedFile(req.file);
     return res.status(400).json({
       error: `Le motif ne doit pas dépasser ${MAX_MOTIF_LENGTH} caractères`,
     });
   }
 
+  const pieceJointe = req.file
+    ? path.posix.join('justificatifs', req.file.filename)
+    : null;
+
   try {
-    const result = await pool.query(
-      `UPDATE absence
-       SET statut_justification = 'en_attente',
-           parent_justif_id = $1,
-           date_justification = now(),
-           motif_justification = $2
-       WHERE id = $3
-         AND eleve_id = $4
-         AND supprime_le IS NULL
-         AND statut_justification IN ('non_justifiee', 'refusee')
-       RETURNING id, date_absence, creneau, type, duree_minutes,
-                 statut_justification, motif, piece_jointe,
-                 parent_justif_id, date_justification, motif_justification`,
-      [req.parent.id, motif, absenceId, req.eleveAccess.eleve_id]
-    );
+    const result = pieceJointe
+      ? await pool.query(
+          `UPDATE absence
+           SET statut_justification = 'en_attente',
+               parent_justif_id = $1,
+               date_justification = now(),
+               motif_justification = $2,
+               piece_jointe = $3
+           WHERE id = $4
+             AND eleve_id = $5
+             AND supprime_le IS NULL
+             AND statut_justification IN ('non_justifiee', 'refusee')
+           RETURNING id, date_absence, creneau, type, duree_minutes,
+                     statut_justification, motif, piece_jointe,
+                     parent_justif_id, date_justification, motif_justification`,
+          [req.parent.id, motif, pieceJointe, absenceId, req.eleveAccess.eleve_id]
+        )
+      : await pool.query(
+          `UPDATE absence
+           SET statut_justification = 'en_attente',
+               parent_justif_id = $1,
+               date_justification = now(),
+               motif_justification = $2
+           WHERE id = $3
+             AND eleve_id = $4
+             AND supprime_le IS NULL
+             AND statut_justification IN ('non_justifiee', 'refusee')
+           RETURNING id, date_absence, creneau, type, duree_minutes,
+                     statut_justification, motif, piece_jointe,
+                     parent_justif_id, date_justification, motif_justification`,
+          [req.parent.id, motif, absenceId, req.eleveAccess.eleve_id]
+        );
 
     if (result.rows.length === 0) {
+      await cleanupUploadedFile(req.file);
       return res.status(404).json({
         error: 'Absence introuvable ou déjà justifiée / en attente',
       });
@@ -120,7 +149,46 @@ async function justifierAbsence(req, res) {
 
     return res.json(result.rows[0]);
   } catch (err) {
+    await cleanupUploadedFile(req.file);
     return handleDbError(err, res, req, 'parent_justifier_absence_error', 'Erreur serveur');
+  }
+}
+
+async function getJustificatifAbsence(req, res) {
+  const absenceId = parsePositiveInt(req.params.absenceId);
+  if (absenceId === null) {
+    return res.status(400).json({
+      error: "Identifiant d'absence invalide",
+    });
+  }
+
+  try {
+    const result = await pool.query(
+      `SELECT piece_jointe
+       FROM absence
+       WHERE id = $1
+         AND eleve_id = $2
+         AND supprime_le IS NULL`,
+      [absenceId, req.eleveAccess.eleve_id]
+    );
+
+    if (result.rows.length === 0 || !result.rows[0].piece_jointe) {
+      return res.status(404).json({
+        error: 'Pièce justificative introuvable',
+      });
+    }
+
+    const safeName = path.basename(result.rows[0].piece_jointe);
+    const fullPath = path.resolve(JUSTIFICATIFS_DIR, safeName);
+    if (!fullPath.startsWith(JUSTIFICATIFS_DIR + path.sep) || !fs.existsSync(fullPath)) {
+      return res.status(404).json({
+        error: 'Fichier justificatif introuvable sur le serveur',
+      });
+    }
+
+    return res.sendFile(fullPath);
+  } catch (err) {
+    return handleDbError(err, res, req, 'parent_get_justificatif_error', 'Erreur serveur');
   }
 }
 
@@ -293,6 +361,7 @@ module.exports = {
   getNotesEnfant,
   getAbsencesEnfant,
   justifierAbsence,
+  getJustificatifAbsence,
   getDevoirsEnfant,
   getEmploiDuTempsEnfant,
   getAutorisationsEnfant,
