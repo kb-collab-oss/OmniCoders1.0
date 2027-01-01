@@ -88,4 +88,16 @@ async function listEtablissements(req, res) {
   }
 }
 
-module.exports = { createEtablissement, getEtablissementByCode, listEtablissements };
+async function listEtablissementsPublic(req, res) {
+  try {
+    const { rows } = await pool.query(
+      'SELECT code, nom FROM etablissement ORDER BY nom'
+    );
+    res.json(rows);
+  } catch (err) {
+    logger.error('listEtablissementsPublic', { error: err.message });
+    res.status(500).json({ error: 'Erreur serveur' });
+  }
+}
+
+module.exports = { createEtablissement, getEtablissementByCode, listEtablissements, listEtablissementsPublic };
