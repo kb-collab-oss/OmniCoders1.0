@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { createCirculaire, getCirculaire, listCirculaires, listClasses, remindCirculaire } from '../services/adminService';
 import TextField from '../components/TextField';
 import useAsync from './useAsync';
-import { Badge, DataState, PageHeader, SelectField, classOptions, formatDate, formatDateTime } from './ui';
+import { Badge, DataState, PageHeader, SelectField, classOptions, formatDate } from './ui';
 
 function NewCircular({ classes, onDone, onClose }) {
   const [values, setValues] = useState({ titre: '', message: '', cible: 'tous', classeId: '' });
@@ -79,14 +79,19 @@ function Tracking({ id, onClose }) {
   const { data, loading, error, reload } = useAsync(() => getCirculaire(id), [id]);
   const [notice, setNotice] = useState('');
   const [failure, setFailure] = useState('');
+  const [reminding, setReminding] = useState(false);
 
   async function remind() {
+    setReminding(true);
     setFailure('');
+    setNotice('');
     try {
       const { relances } = await remindCirculaire(id);
       setNotice(`${relances} relance${relances > 1 ? 's' : ''} envoyée${relances > 1 ? 's' : ''}.`);
     } catch (err) {
       setFailure(err.message);
+    } finally {
+      setReminding(false);
     }
   }
 
@@ -116,7 +121,7 @@ function Tracking({ id, onClose }) {
                   </div>
                   {lus < total && (
                     <p>
-                      <button type="button" className="btn btn-outline" onClick={remind}>
+                      <button type="button" className="btn btn-outline" onClick={remind} disabled={reminding}>
                         Relancer ceux qui n’ont pas lu
                       </button>
                     </p>
@@ -202,7 +207,7 @@ export default function CirculairesPage() {
                 ))}
                 {data.items.length === 0 && (
                   <tr>
-                    <td colSpan={5} className="empty">
+                    <td colSpan={4} className="empty">
                       Aucune circulaire diffusée pour le moment.
                     </td>
                   </tr>

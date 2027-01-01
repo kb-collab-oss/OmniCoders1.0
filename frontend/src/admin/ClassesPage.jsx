@@ -3,12 +3,12 @@ import { createAffectation, createClass, deleteAffectation, listAffectations, li
 import TextField from '../components/TextField';
 import Matieres, { matiereOptions } from './Matieres';
 import useAsync from './useAsync';
-import { DataState, PageHeader, SelectField, classOptions } from './ui';
+import { DataState, PageHeader, SelectField, anneeScolaire, classOptions } from './ui';
 
 const NIVEAUX = ['6e', '5e', '4e', '3e', '2nde', '1re', 'Terminale'];
 
 function NewClassForm({ onCreated, onClose }) {
-  const [values, setValues] = useState({ nom: '', niveau: NIVEAUX[0], annee_scolaire: '2026-2027', enseignant_principal_id: '' });
+  const [values, setValues] = useState({ nom: '', niveau: NIVEAUX[0], annee_scolaire: anneeScolaire(), enseignant_principal_id: '' });
   const teachers = useAsync(listEnseignants);
   const [errors, setErrors] = useState({});
   const [serverError, setServerError] = useState('');
@@ -75,10 +75,11 @@ function NewClassForm({ onCreated, onClose }) {
 function Assignments({ classes, matieres }) {
   const teachers = useAsync(listEnseignants);
   const list = useAsync(listAffectations);
-  const [values, setValues] = useState({ enseignantId: '', classeId: '', matiereId: '', annee_scolaire: '2026-2027' });
+  const [values, setValues] = useState({ enseignantId: '', classeId: '', matiereId: '', annee_scolaire: anneeScolaire() });
   const [errors, setErrors] = useState({});
   const [serverError, setServerError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [removing, setRemoving] = useState(null);
 
   const change = (e) => {
     setValues((v) => ({ ...v, [e.target.name]: e.target.value }));
@@ -107,11 +108,16 @@ function Assignments({ classes, matieres }) {
   }
 
   async function remove(a) {
+    if (!window.confirm(`Retirer ${a.enseignant} de ${a.classe} (${a.matiere}) ?`)) return;
+    setRemoving(a.id);
+    setServerError('');
     try {
       await deleteAffectation(a.id);
       list.reload();
     } catch (err) {
       setServerError(err.message);
+    } finally {
+      setRemoving(null);
     }
   }
 
@@ -158,7 +164,7 @@ function Assignments({ classes, matieres }) {
                     <td>{a.classe}</td>
                     <td>{a.matiere}</td>
                     <td className="cell-action">
-                      <button type="button" className="link-button" onClick={() => remove(a)} aria-label={`Retirer ${a.enseignant} de ${a.classe} (${a.matiere})`}>
+                      <button type="button" className="link-button" disabled={removing === a.id} onClick={() => remove(a)} aria-label={`Retirer ${a.enseignant} de ${a.classe} (${a.matiere})`}>
                         Retirer
                       </button>
                     </td>

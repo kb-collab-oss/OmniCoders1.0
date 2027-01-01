@@ -1,5 +1,7 @@
 // Données fictives de la vie de l'établissement (mode VITE_MOCK_API uniquement). Aucune donnée réelle.
 let nextId = 1000;
+// Semaine scolaire algérienne, dans l'ordre chronologique.
+const JOURS = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
 
 const parents = [
   [1, 'Amina', 'Benali'],
@@ -143,6 +145,7 @@ export function handleSchool(route, body, config, ctx) {
     if (eleves.some((e) => e.matricule === body.matricule.trim())) return err(409, 'Ce matricule existe déjà.');
     if (!String(body.prenom || '').trim() || !String(body.nom || '').trim() || !body.classeId)
       return err(422, 'Le prénom, le nom et la classe sont obligatoires.');
+    if (!classes.some((c) => c.id === Number(body.classeId))) return err(404, 'Classe introuvable.');
     const e = { id: nextId++, matricule: body.matricule?.trim(), prenom: body.prenom.trim(), nom: body.nom.trim(), classeId: Number(body.classeId), parentIds: [] };
     eleves.push(e);
     classes.find((c) => c.id === e.classeId).effectif += 1;
@@ -153,6 +156,7 @@ export function handleSchool(route, body, config, ctx) {
   if (m) {
     const e = eleves.find((x) => x.id === Number(m[1]));
     if (!e) return err(404, 'Élève introuvable.');
+    if (!classes.some((c) => c.id === Number(body.classeId))) return err(404, 'Classe introuvable.');
     classes.find((c) => c.id === e.classeId).effectif -= 1;
     e.classeId = Number(body.classeId);
     classes.find((c) => c.id === e.classeId).effectif += 1;
@@ -212,7 +216,10 @@ export function handleSchool(route, body, config, ctx) {
     return ok(matieres.at(-1), 201);
   }
   const mm = route.match(/^PATCH \/admin\/matieres\/(\d+)$/);
-  if (mm) return ok(Object.assign(matieres.find((x) => x.id === Number(mm[1])), body));
+  if (mm) {
+    const matiere = matieres.find((x) => x.id === Number(mm[1]));
+    return matiere ? ok(Object.assign(matiere, body)) : err(404, 'Matière introuvable.');
+  }
   const ml = route.match(/^PATCH \/admin\/eleves\/(\d+)\/parents\/(\d+)$/);
   if (ml) {
     liens[`${ml[1]}-${ml[2]}`] = body;
@@ -228,7 +235,7 @@ export function handleSchool(route, body, config, ctx) {
       creneaux: creneaux
         .filter((c) => c.classeId === id)
         .map((c) => ({ ...c, enseignant: fullName(enseignants.find((t) => t.id === c.enseignantId)) }))
-        .sort((a, b) => a.jour.localeCompare(b.jour) || a.debut.localeCompare(b.debut)),
+        .sort((a, b) => JOURS.indexOf(a.jour) - JOURS.indexOf(b.jour) || a.debut.localeCompare(b.debut)),
     });
   }
   if (route === 'POST /admin/emploi-du-temps/creneaux') {

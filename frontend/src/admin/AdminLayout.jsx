@@ -19,7 +19,6 @@ export default function AdminLayout() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const name = [user.prenom, user.nom].filter(Boolean).join(' ') || user.email;
-  const items = ITEMS;
 
   function handleLogout() {
     logout();
@@ -29,12 +28,12 @@ export default function AdminLayout() {
   return (
     <div className="admin">
       <aside className="admin-side">
-        <Link to="/" className="brand" aria-label="Carnet de correspondance, accueil">
+        <Link to="/admin" className="brand" aria-label="Carnet de correspondance, tableau de bord">
           <Logo size={34} />
           <span className="brand-name">Carnet</span>
         </Link>
         <nav aria-label="Administration" className="admin-nav">
-          {items.map((i) => (
+          {ITEMS.map((i) => (
             <NavLink key={i.to} to={i.to} end={i.end} className="admin-link">
               <Icon name={i.icon} />
               <span>{i.label}</span>

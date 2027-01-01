@@ -17,21 +17,54 @@ async function call(request) {
   }
 }
 
-// Contrat d'API attendu du backend (routes sous /api/admin, réservées aux rôles administration et super_admin).
-// Le backend DOIT contrôler le rôle : masquer un écran dans l'interface n'est pas une sécurité.
+// Contrat d'API du backend (routes sous /api/admin, PR n°21). Accès : rôles « administration » et « super_admin »
+// avec double authentification. Le backend contrôle le rôle : masquer un écran n'est pas une sécurité.
+// Les listes répondent {items:[...]}. Erreurs : {error:"message"} (400 saisie invalide, 404 introuvable, 409 doublon ou conflit).
 //
-//   GET   /admin/stats                          -> {eleves, enseignants, parents, tauxActivationParents,
-//                                                   absencesSemaine, invitationsEnAttente,
-//                                                   absenteisme:[{classe, taux}], activite:[{id, date, acteur, cible}]}
-//   GET   /admin/utilisateurs?q=&role=&actif=   -> {items:[{id, prenom, nom, email, role, actif, derniereConnexion}], total}
-//   PATCH /admin/utilisateurs/:id {actif}       -> 200 utilisateur
-//   POST  /admin/invitations {email, role}      -> 201 {code, email, role, expireLe} | 409 | 422
-//                                                  (seul super_admin peut inviter le rôle « administration »)
-//   GET   /admin/classes                        -> {items:[{id, nom, niveau, effectif, professeurPrincipal}]}
-//   POST  /admin/classes {nom, niveau, professeurPrincipal?} -> 201 classe | 409 | 422
+//   GET   /admin/stats -> {eleves, enseignants, parents, tauxActivationParents, absencesSemaine,
+//                          absenteisme:[{classe, taux}], activite:[]}      (tauxActivationParents = comptes parents actifs)
 export const getStats = () => call(() => api.get('/admin/stats'));
 export const listClasses = () => call(() => api.get('/admin/classes'));
 export const createClass = (payload) => call(() => api.post('/admin/classes', payload));
+
+// ---------- Classes, matières, élèves, parents ----------
+//   GET   /admin/classes -> {items:[{id, nom, niveau, annee_scolaire, enseignant_principal_id, professeurPrincipal, effectif}]}
+//   POST  /admin/classes {nom, niveau, annee_scolaire:'2026-2027', enseignant_principal_id?} -> 201 | 400 | 409
+//   GET   /admin/matieres -> {items:[{id, libelle, coefficient, niveau}]}
+//   POST  /admin/matieres {libelle, coefficient (0,01 à 99,99), niveau?} -> 201 | 400 | 409 ;  PATCH /admin/matieres/:id (mêmes champs) -> 200 | 404
+//   GET   /admin/eleves?q=&classeId= -> {items:[{id, matricule, prenom, nom, statut, classeId, classe,
+//                                                parents:[{id, nom, lien_parente, droit_acces, droit_justification, droit_signature, droit_messages}]}]}
+//   POST  /admin/eleves {matricule, prenom, nom, date_naissance?, classeId} -> 201 élève | 400 | 404 classe
+//   PATCH /admin/eleves/:id {classeId} -> 200 élève (affectation à une classe)
+//   POST  /admin/eleves/:id/parents {parentId, lien_parente:'père'|'mère'|'tuteur', droit_acces, droit_justification, droit_signature, droit_messages}
+//                                   -> 201 élève | 409 si déjà lié
+//   PATCH /admin/eleves/:id/parents/:parentId {lien_parente, droit_*} -> 200 | 404
+//   GET   /admin/parents -> {items:[{id, prenom, nom, email, enfants:[{id, nom}]}]}
+//   GET   /admin/enseignants -> {items:[{id, prenom, nom}]}
+//
+// ---------- Affectations et emploi du temps ----------
+//   GET   /admin/affectations -> {items:[{id, enseignantId, enseignant, classeId, classe, matiereId, matiere, annee_scolaire}]}
+//   POST  /admin/affectations {enseignantId, classeId, matiereId, annee_scolaire} -> 201 | 409 si déjà affecté
+//   DELETE /admin/affectations/:id -> 204
+//   GET   /admin/emploi-du-temps?classeId= -> {creneaux:[{id, jour:'dimanche'…, debut:'08:00', fin, matiere, enseignantId, enseignant, salle}]}
+//   POST  /admin/emploi-du-temps/creneaux {classeId, jour:'lundi'…'dimanche', debut, fin, matiereId, enseignantId, salle}
+//                                         -> 201 | 400 | 409 conflit (enseignant, classe ou salle déjà pris à cette heure)
+//   DELETE /admin/emploi-du-temps/creneaux/:id -> 204
+//   (pas de brouillon ni de publication : un créneau enregistré est visible tout de suite)
+//
+// ---------- Vie scolaire et communication ----------
+//   GET   /admin/justificatifs?statut=en_attente|justifiee|refusee -> {items:[{id, eleve, classe, parent, dateAbsence, motif, statut}]}
+//   POST  /admin/justificatifs/:id/decision {statut_justification:'justifiee'|'refusee'} -> 200 | 409 si déjà traité
+//         (le motif d'un refus n'est pas enregistré : la base n'a pas de colonne pour cela)
+//   GET   /admin/circulaires -> {items:[{id, titre, date, destinataires, lus}]}
+//   GET   /admin/circulaires/:id -> {id, titre, message, date, lecteurs:[{id, nom, role, lu, luLe}]}
+//   POST  /admin/circulaires {titre, message, cible:{type:'tous'|'classe', classeId?}} -> 201 {id, destinataires} | 400 | 404
+//   POST  /admin/circulaires/:id/relance -> 501 (aucun service d'envoi n'est configuré)
+//   GET   /admin/autorisations -> {items:[{id, titre, description, date_limite, total, signees, refusees}]}
+//   GET   /admin/autorisations/:id -> {…, eleves:[{id, nom, statut:'signee'|'en_attente'|'refusee'}]}
+//   POST  /admin/autorisations {titre, description?, date_limite:'AAAA-MM-JJ', classeId} -> 201 | 400 (date passée) | 404
+//   GET   /admin/sanctions?q= -> {items:[{id, type:'incident'|'sanction'|'recompense', gravite, description, date, eleve, classe, par}]}
+//   POST  /admin/sanctions {eleveIds:[…], type, description, date_incident, gravite?:'faible'|'moyenne'|'grave', visible_familles} -> 201 {id} | 400
 
 // ---------- Vie de l'établissement (même protection : rôles administration et super_admin) ----------
 //   GET   /admin/eleves?q=&classeId=            -> {items:[{id, prenom, nom, classeId, classe, parents:[{id, nom}]}]}
@@ -83,7 +116,6 @@ export const createAutorisation = (payload) => call(() => api.post('/admin/autor
 export const listSanctions = (params) => call(() => api.get('/admin/sanctions', { params }));
 export const createSanction = (payload) => call(() => api.post('/admin/sanctions', payload));
 export const updateLink = (eleveId, parentId, payload) => call(() => api.patch(`/admin/eleves/${eleveId}/parents/${parentId}`, payload));
-//   GET/POST /admin/matieres, PATCH /admin/matieres/:id   {libelle, coefficient, niveau}
 export const listMatieres = () => call(() => api.get('/admin/matieres'));
 export const createMatiere = (payload) => call(() => api.post('/admin/matieres', payload));
 export const updateMatiere = (id, payload) => call(() => api.patch(`/admin/matieres/${id}`, payload));

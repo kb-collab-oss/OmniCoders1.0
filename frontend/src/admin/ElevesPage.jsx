@@ -19,6 +19,7 @@ function NewStudentForm({ classes, onDone, onClose }) {
   async function handleSubmit(event) {
     event.preventDefault();
     const found = {};
+    if (!values.matricule.trim()) found.matricule = 'Le matricule est obligatoire.';
     if (!values.prenom.trim()) found.prenom = 'Le prénom est obligatoire.';
     if (!values.nom.trim()) found.nom = 'Le nom est obligatoire.';
     if (!values.classeId) found.classeId = 'Choisissez une classe.';
@@ -26,7 +27,7 @@ function NewStudentForm({ classes, onDone, onClose }) {
     if (Object.keys(found).length) return;
     setLoading(true);
     try {
-      await createEleve({ ...values, prenom: values.prenom.trim(), nom: values.nom.trim() });
+      await createEleve({ ...values, matricule: values.matricule.trim(), prenom: values.prenom.trim(), nom: values.nom.trim() });
       onDone();
     } catch (err) {
       setServerError(err.message);
@@ -38,7 +39,7 @@ function NewStudentForm({ classes, onDone, onClose }) {
     <section className="panel" aria-labelledby="new-student">
       <h2 id="new-student">Nouvel élève</h2>
       <form onSubmit={handleSubmit} noValidate className="inline-form">
-        <TextField label="Matricule" name="matricule" value={values.matricule} onChange={change} hint="Obligatoire et unique." />
+        <TextField label="Matricule" name="matricule" value={values.matricule} onChange={change} hint="Obligatoire et unique." error={errors.matricule} />
         <TextField label="Date de naissance" name="date_naissance" type="date" value={values.date_naissance} onChange={change} />
         <TextField label="Prénom" name="prenom" value={values.prenom} onChange={change} error={errors.prenom} />
         <TextField label="Nom" name="nom" value={values.nom} onChange={change} error={errors.nom} />
@@ -121,7 +122,7 @@ function ParentLink({ student, parents, onLinked, onError }) {
       )}
       {(parentId || editing) && (
         <>
-          <LinkFields name={name} values={values} onChange={setValues} />
+          <LinkFields name={editing ? `${student.parents.find((p) => p.id === editing)?.nom ?? 'parent'}, parent de ${name}` : name} values={values} onChange={setValues} />
           <button type="button" className="link-button" onClick={save} aria-label={editing ? `Enregistrer les droits pour ${name}` : `Lier le parent choisi à ${name}`}>
             {editing ? 'Enregistrer' : 'Lier'}
           </button>
@@ -169,6 +170,9 @@ export default function ElevesPage() {
           </button>
         )}
       </PageHeader>
+      {classes.data && classList.length === 0 && (
+        <p className="empty-state">Créez d’abord une classe (page « Classes et affectations ») pour pouvoir inscrire un élève.</p>
+      )}
 
       {adding && (
         <NewStudentForm

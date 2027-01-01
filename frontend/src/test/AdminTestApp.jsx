@@ -26,7 +26,7 @@ export default function App() {
       <Route
         path="/admin"
         element={
-          <ProtectedRoute roles={['administration', 'super_admin']}>
+          <ProtectedRoute roles={['administration']}>
             <AdminLayout />
           </ProtectedRoute>
         }

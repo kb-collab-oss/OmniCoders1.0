@@ -2,11 +2,14 @@ import { getStats } from '../services/adminService';
 import useAsync from './useAsync';
 import { DataState, PageHeader, formatDateTime } from './ui';
 
+// La barre la plus longue correspond à la classe la plus touchée : l'échelle s'adapte aux données.
+const barWidth = (taux, max) => (max > 0 ? Math.round((taux / max) * 100) : 0);
+
 const KPIS = [
   { key: 'eleves', label: 'Élèves' },
   { key: 'enseignants', label: 'Enseignants' },
   { key: 'parents', label: 'Parents' },
-  { key: 'tauxActivationParents', label: 'Parents ayant activé leur compte', suffix: ' %' },
+  { key: 'tauxActivationParents', label: 'Comptes parents actifs', suffix: ' %' },
   { key: 'absencesSemaine', label: 'Absences cette semaine' },
 ];
 
@@ -39,7 +42,7 @@ export default function AdminDashboard() {
                     <li key={c.classe}>
                       <span className="bar-label">{c.classe}</span>
                       <span className="bar-track">
-                        <span className="bar-fill" style={{ width: `${Math.min(c.taux * 8, 100)}%` }} />
+                        <span className="bar-fill" style={{ width: `${barWidth(c.taux, Math.max(...data.absenteisme.map((x) => x.taux)))}%` }} />
                       </span>
                       <span className="bar-value">{String(c.taux).replace('.', ',')} %</span>
                     </li>

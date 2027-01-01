@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 
 vi.mock('../services/authService', async (importOriginal) => {
@@ -13,14 +12,6 @@ import * as authService from '../services/authService';
 import * as admin from '../services/adminService';
 import { AuthProvider } from '../auth/AuthContext';
 import App from '../test/AdminTestApp';
-
-const USERS = {
-  items: [
-    { id: 1, prenom: 'Amina', nom: 'Benali', email: 'amina@x.dz', role: 'parent', actif: true, derniereConnexion: '2026-11-26' },
-    { id: 2, prenom: 'Lina', nom: 'Bouzid', email: 'lina@x.dz', role: 'eleve', actif: false, derniereConnexion: null },
-  ],
-  total: 2,
-};
 
 function renderAt(path, role) {
   if (role) {
@@ -42,12 +33,13 @@ describe('Administration — droits d’accès (matrice rôle × écran)', () =>
     localStorage.clear();
     admin.getStats.mockResolvedValue({
       eleves: 140, enseignants: 12, parents: 118, tauxActivationParents: 80, absencesSemaine: 17,
-      invitationsEnAttente: 4, absenteisme: [{ classe: '6A', taux: 3.2 }], activite: [],
+      absenteisme: [{ classe: '6A', taux: 3.2 }], activite: [],
     });
     admin.listClasses.mockResolvedValue({ items: [] });
   });
 
-  it.each(['eleve', 'parent', 'enseignant'])('refuse /admin au rôle %s', async (role) => {
+  // Le super-admin a son propre espace (App.jsx l'envoie vers SuperAdminDashboard), pas celui de l'administration.
+  it.each(['eleve', 'parent', 'enseignant', 'super_admin'])('refuse /admin au rôle %s', async (role) => {
     renderAt('/admin', role);
     expect(await screen.findByRole('heading', { name: /accès refusé/i })).toBeInTheDocument();
     expect(admin.getStats).not.toHaveBeenCalled();
@@ -58,8 +50,8 @@ describe('Administration — droits d’accès (matrice rôle × écran)', () =>
     expect(await screen.findByRole('heading', { name: 'Connexion' })).toBeInTheDocument();
   });
 
-  it.each(['administration', 'super_admin'])('n’affiche plus Paramètres ni Journal (%s)', async (role) => {
-    renderAt('/admin', role);
+  it('n’affiche ni Paramètres ni Journal', async () => {
+    renderAt('/admin', 'administration');
     const nav = await screen.findByRole('navigation', { name: 'Administration' });
     expect(within(nav).queryByRole('link', { name: /Paramètres|Journal/ })).not.toBeInTheDocument();
   });

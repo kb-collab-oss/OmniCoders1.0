@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { createAutorisation, getAutorisation, listAutorisations, listClasses } from '../services/adminService';
 import TextField from '../components/TextField';
 import useAsync from './useAsync';
-import { Badge, DataState, PageHeader, SelectField, classOptions, formatDate, today } from './ui';
+import { Badge, DataState, PageHeader, SelectField, classOptions, csvCell, formatDate, today } from './ui';
 
 const STATUTS = { signee: ['Signée', 'ok'], en_attente: ['En attente', 'warn'], refusee: ['Refusée', 'off'] };
 
@@ -63,15 +63,19 @@ function NewPermission({ classes, onDone, onClose }) {
   );
 }
 
+// BOM UTF-8 (\uFEFF) : sans lui, Excel sous Windows affiche mal les accents.
+export const buildCsv = (a) =>
+  `\uFEFF${[csvCell('Élèves autorisés'), ...a.eleves.filter((e) => e.statut === 'signee').map((e) => csvCell(e.nom))].join('\r\n')}`;
+
 function exportCsv(a) {
-  const rows = a.eleves.filter((e) => e.statut === 'signee').map((e) => `"${e.nom}"`);
-  const blob = new Blob([['Élèves autorisés', ...rows].join('\n')], { type: 'text/csv;charset=utf-8' });
+  const blob = new Blob([buildCsv(a)], { type: 'text/csv;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
   link.download = `autorisations-${a.id}.csv`;
   link.click();
-  URL.revokeObjectURL(url);
+  // Libérer l'adresse tout de suite peut annuler le téléchargement sur certains navigateurs.
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 function Detail({ id, onClose }) {
@@ -97,7 +101,7 @@ function Detail({ id, onClose }) {
               {data.eleves.map((e) => (
                 <li key={e.id} className="reader">
                   <span>{e.nom}</span>
-                  <Badge tone={STATUTS[e.statut][1]}>{STATUTS[e.statut][0]}</Badge>
+                  <Badge tone={(STATUTS[e.statut] ?? [])[1] ?? 'neutral'}>{(STATUTS[e.statut] ?? [])[0] ?? e.statut}</Badge>
                 </li>
               ))}
             </ul>
@@ -165,7 +169,7 @@ export default function AutorisationsPage() {
                 ))}
                 {data.items.length === 0 && (
                   <tr>
-                    <td colSpan={5} className="empty">
+                    <td colSpan={4} className="empty">
                       Aucune autorisation de sortie pour le moment.
                     </td>
                   </tr>

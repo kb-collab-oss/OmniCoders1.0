@@ -18,7 +18,13 @@ export default function useAsync(fn, deps = []) {
   }, []);
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(load, deps);
+  useEffect(() => {
+    load();
+    // Au démontage (ou avant le prochain chargement), la réponse en cours est ignorée.
+    return () => {
+      run.current += 1;
+    };
+  }, deps);
   return { ...state, reload: load };
 }
 

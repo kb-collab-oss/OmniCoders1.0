@@ -21,7 +21,7 @@ function Item({ j, onDone }) {
     }
   }
 
-  const [label, tone] = STATUTS[j.statut];
+  const [label, tone] = STATUTS[j.statut] ?? [j.statut, 'neutral'];
   return (
     <li className="case">
       <div className="case-head">
@@ -40,7 +40,7 @@ function Item({ j, onDone }) {
           <button type="button" className="btn btn-primary" disabled={busy} onClick={() => decide('justifiee')} aria-label={`Valider le justificatif de ${j.eleve}`}>
             Valider
           </button>
-          <button type="button" className="btn btn-outline" onClick={() => decide('refusee')} aria-label={`Refuser le justificatif de ${j.eleve}`}>
+          <button type="button" className="btn btn-outline" disabled={busy} onClick={() => decide('refusee')} aria-label={`Refuser le justificatif de ${j.eleve}`}>
             Refuser
           </button>
         </div>

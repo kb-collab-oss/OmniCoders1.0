@@ -39,8 +39,10 @@ export function AuthProvider({ children }) {
       .then((me) => {
         if (!cancelled) setUser(me);
       })
-      .catch(() => {
-        if (!cancelled) writeToken(null); // jeton expiré ou invalide
+      .catch((err) => {
+        // Le jeton n'est supprimé que s'il est refusé (401/403) : une panne réseau ou une erreur 500
+        // ne doit pas déconnecter l'utilisateur.
+        if (!cancelled && (err?.status === 401 || err?.status === 403)) writeToken(null);
       })
       .finally(() => {
         if (!cancelled) setLoading(false);

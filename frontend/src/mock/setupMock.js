@@ -10,6 +10,10 @@ const DEMO_INVITATION = 'DEMO-2026';
 const ROLES = ['eleve', 'parent', 'enseignant', 'administration', 'super_admin'];
 const registered = new Set();
 
+// Axios 1.x range les en-têtes dans un objet AxiosHeaders : on lit avec get() quand il existe.
+export const bearer = (config) =>
+  String(config.headers?.get?.('Authorization') ?? config.headers?.Authorization ?? '').replace('Bearer ', '');
+
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function reply(config, status, data) {
@@ -32,7 +36,7 @@ export function setupMock() {
   api.defaults.adapter = async (config) => {
     await wait(400);
     const route = `${(config.method || 'get').toUpperCase()} ${config.url}`;
-    const body = typeof config.data === 'string' ? JSON.parse(config.data) : config.data || {};
+    const body = typeof config.data === 'string' && config.data ? JSON.parse(config.data) : config.data || {};
 
     if (route === 'POST /auth/login') {
       if (body.password !== DEMO_PASSWORD) return reply(config, 401, { message: 'Identifiants incorrects.' });
@@ -43,17 +47,17 @@ export function setupMock() {
     if (route === 'POST /auth/register') {
       if (body.codeInvitation !== DEMO_INVITATION)
         return reply(config, 400, { message: "Code d'invitation invalide ou expiré." });
-      if (registered.has(body.email) || body.email.startsWith('existe@'))
+      if (registered.has(String(body.email).toLowerCase()) || String(body.email).toLowerCase().startsWith('existe@'))
         return reply(config, 409, { message: 'Un compte existe déjà avec cette adresse e-mail.' });
-      registered.add(body.email);
+      registered.add(String(body.email).toLowerCase());
       const user = { id: `mock-new-${Date.now()}`, email: body.email, role: 'parent', prenom: body.prenom, nom: body.nom };
       return reply(config, 201, { token: `mock.parent.${body.email}`, user });
     }
 
     if (route === 'GET /auth/me') {
-      const [, role, ...rest] = String(config.headers?.Authorization || '').replace('Bearer ', '').split('.');
+      const [prefix, role, ...rest] = bearer(config).split('.');
       const email = rest.join('.');
-      if (!ROLES.includes(role)) return reply(config, 401, { message: 'Session expirée.' });
+      if (prefix !== 'mock' || !ROLES.includes(role)) return reply(config, 401, { message: 'Session expirée.' });
       return reply(config, 200, userFromEmail(email));
     }
 

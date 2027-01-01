@@ -13,10 +13,17 @@ import CirculairesPage from './CirculairesPage';
 import AutorisationsPage from './AutorisationsPage';
 import SanctionsPage from './SanctionsPage';
 
-// La session vient de l'application de l'équipe (connexion gérée dans App.jsx).
+// La session vient de l'application de l'équipe (connexion gérée dans App.jsx) : ce contexte ne fournit donc
+// que ce dont l'administration a besoin (user, logout), sans login ni register.
 export default function AdminApp({ user, onLogout }) {
+  // Les styles de l'administration restent dans la page : on recharge à la déconnexion pour que
+  // l'élève ou le parent qui se connecte ensuite n'hérite pas de ces styles.
+  const logout = () => {
+    onLogout();
+    window.location.reload();
+  };
   return (
-    <AuthContext.Provider value={{ user, loading: false, logout: onLogout }}>
+    <AuthContext.Provider value={{ user, loading: false, logout }}>
       <BrowserRouter>
         <Routes>
           <Route path="/admin" element={<AdminLayout />}>

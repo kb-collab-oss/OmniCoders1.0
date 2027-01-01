@@ -14,6 +14,8 @@ export function validateSanction(v) {
   if (!v.eleveId) errors.eleveId = "Choisissez l'élève concerné.";
   if (!v.type) errors.type = 'Choisissez le type.';
   if (v.description.trim().length < 5) errors.description = 'Décrivez les faits (5 caractères minimum).';
+  if (!v.date) errors.date = 'La date est obligatoire.';
+  else if (v.date > today()) errors.date = 'La date ne peut pas être dans le futur.';
   return errors;
 }
 
@@ -41,7 +43,7 @@ function NewSanction({ students, onDone, onClose }) {
         type: values.type,
         description: values.description.trim(),
         date_incident: values.date,
-        gravite: values.gravite || null,
+        gravite: values.type !== 'recompense' && values.gravite ? values.gravite : null,
         visible_familles: values.visible,
       });
       onDone();
@@ -60,8 +62,10 @@ function NewSanction({ students, onDone, onClose }) {
             options={students.map((s) => ({ value: String(s.id), label: `${s.prenom} ${s.nom} (${s.classe})` }))} />
           <SelectField label="Type" name="type" id="sanc-type" value={values.type} onChange={change} placeholder="Choisir…" error={errors.type}
             options={toOptions(TYPES)} />
-          <TextField label="Date" name="date" type="date" value={values.date} onChange={change} />
-          <SelectField label="Gravité" name="gravite" id="sanc-gravite" value={values.gravite} onChange={change} placeholder="Non précisée" options={toOptions(GRAVITES)} />
+          <TextField label="Date" name="date" type="date" value={values.date} onChange={change} error={errors.date} />
+          {values.type !== 'recompense' && (
+            <SelectField label="Gravité" name="gravite" id="sanc-gravite" value={values.gravite} onChange={change} placeholder="Non précisée" options={toOptions(GRAVITES)} />
+          )}
         </div>
         <div className="field">
           <label htmlFor="sanc-motif">Description</label>
@@ -108,6 +112,13 @@ export default function SanctionsPage() {
         )}
       </PageHeader>
 
+      {students.error && adding && (
+        <div className="alert" role="alert">
+          La liste des élèves n’a pas pu être chargée : {students.error.message}{' '}
+          <button type="button" className="link-button" onClick={students.reload}>Réessayer</button>
+        </div>
+      )}
+      {students.loading && adding && <p className="status-message" role="status">Chargement des élèves…</p>}
       {adding && <NewSanction students={students.data?.items ?? []} onClose={() => setAdding(false)} onDone={() => { setAdding(false); reload(); }} />}
 
       <div className="filters">
@@ -141,8 +152,8 @@ export default function SanctionsPage() {
                       {s.eleve} <span className="muted">({s.classe})</span>
                     </td>
                     <td>
-                      <Badge tone={TONES[s.type]}>{TYPES[s.type]}</Badge>
-                      {s.gravite ? ` ${GRAVITES[s.gravite]}` : ''}
+                      <Badge tone={TONES[s.type] ?? 'neutral'}>{TYPES[s.type] ?? s.type}</Badge>
+                      {s.gravite ? ` ${GRAVITES[s.gravite] ?? s.gravite}` : ''}
                     </td>
                     <td className="wrap-cell">{s.description}</td>
                     <td>{s.par}</td>

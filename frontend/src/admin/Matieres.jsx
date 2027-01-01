@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { createMatiere, updateMatiere } from '../services/adminService';
 import TextField from '../components/TextField';
+import { DataState } from './ui';
 
 const EMPTY = { libelle: '', coefficient: '1', niveau: '' };
 
@@ -10,19 +11,26 @@ export default function Matieres({ list }) {
   const [values, setValues] = useState(EMPTY);
   const [editId, setEditId] = useState(null);
   const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
   const change = (e) => { setValues((v) => ({ ...v, [e.target.name]: e.target.value })); setError(''); };
-  const reset = () => { setValues(EMPTY); setEditId(null); };
+  const reset = () => { setValues(EMPTY); setEditId(null); setError(''); };
 
   async function submit(event) {
     event.preventDefault();
     const payload = { libelle: values.libelle.trim(), coefficient: Number(values.coefficient), niveau: values.niveau.trim() || null };
-    if (!payload.libelle || !(payload.coefficient > 0)) return setError('Indiquez un libellé et un coefficient positif.');
+    if (!payload.libelle) return setError('Indiquez le libellé de la matière.');
+    if (!Number.isFinite(payload.coefficient) || payload.coefficient < 0.01 || payload.coefficient > 99.99) {
+      return setError('Le coefficient doit être compris entre 0,01 et 99,99.');
+    }
+    setSaving(true);
     try {
       await (editId ? updateMatiere(editId, payload) : createMatiere(payload));
       reset();
       list.reload();
     } catch (err) {
       setError(err.message);
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -34,11 +42,12 @@ export default function Matieres({ list }) {
         <TextField label="Coefficient" name="coefficient" type="number" value={values.coefficient} onChange={change} />
         <TextField label="Niveau (facultatif)" name="niveau" value={values.niveau} onChange={change} />
         <div className="form-actions">
-          <button type="submit" className="btn btn-primary">{editId ? 'Enregistrer la matière' : 'Ajouter la matière'}</button>
+          <button type="submit" className="btn btn-primary" disabled={saving}>{editId ? 'Enregistrer la matière' : 'Ajouter la matière'}</button>
           {editId && <button type="button" className="btn btn-outline" onClick={reset}>Annuler</button>}
         </div>
       </form>
       {error && <div className="alert" role="alert">{error}</div>}
+      <DataState loading={list.loading} error={list.error} onRetry={list.reload}>
       <ul className="plain-list">
         {(list.data?.items ?? []).map((m) => (
           <li key={m.id} className="reader">
@@ -49,7 +58,9 @@ export default function Matieres({ list }) {
             </button>
           </li>
         ))}
+        {list.data?.items.length === 0 && <li className="muted">Aucune matière pour le moment.</li>}
       </ul>
+      </DataState>
     </section>
   );
 }

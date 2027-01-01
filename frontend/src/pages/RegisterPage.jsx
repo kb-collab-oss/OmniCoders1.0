@@ -17,7 +17,7 @@ const INITIAL = {
 };
 
 export default function RegisterPage() {
-  const { user, register } = useAuth();
+  const { user, register, loading: sessionLoading } = useAuth();
   const navigate = useNavigate();
 
   const [values, setValues] = useState(INITIAL);
@@ -25,6 +25,7 @@ export default function RegisterPage() {
   const [serverError, setServerError] = useState('');
   const [loading, setLoading] = useState(false);
 
+  if (sessionLoading) return <p className="status-message" role="status">Chargement…</p>;
   if (user && !loading) return <Navigate to="/espace" replace />;
 
   function handleChange(event) {
@@ -133,13 +134,14 @@ export default function RegisterPage() {
                 checked={values.consentement}
                 onChange={handleChange}
                 aria-invalid={errors.consentement ? 'true' : undefined}
+                aria-describedby={errors.consentement ? 'consentement-error' : undefined}
               />
               <span>
                 J'accepte que mes données, et celles de mon ou mes enfants, soient traitées par
                 l'établissement pour le suivi scolaire.
               </span>
             </label>
-            {errors.consentement && <p className="field-error">{errors.consentement}</p>}
+            {errors.consentement && <p id="consentement-error" className="field-error">{errors.consentement}</p>}
           </div>
           <button type="submit" className="btn btn-primary btn-block" disabled={loading}>
             {loading ? 'Création…' : 'Créer mon compte'}

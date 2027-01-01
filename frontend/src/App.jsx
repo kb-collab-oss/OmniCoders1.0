@@ -5,6 +5,7 @@ import Login from './components/Login';
 import SuperAdminDashboard from './components/SuperAdminDashboard';
 import RequestAccount from './components/RequestAccount';
 import EleveApp from './eleve/EleveApp';
+import ErrorBoundary from './components/ErrorBoundary';
 
 // Chargé à la demande : les styles de l'administration ne touchent pas les autres espaces au démarrage.
 const AdminApp = lazy(() => import('./admin/AdminApp'));
@@ -42,9 +43,11 @@ export default function App() {
         user.role === 'super_admin' ? (
           <SuperAdminDashboard onLogout={handleLogout} />
         ) : user.role === 'administration' ? (
-          <Suspense fallback={<p>Chargement…</p>}>
-            <AdminApp user={user} onLogout={handleLogout} />
-          </Suspense>
+          <ErrorBoundary>
+            <Suspense fallback={<p>Chargement…</p>}>
+              <AdminApp user={user} onLogout={handleLogout} />
+            </Suspense>
+          </ErrorBoundary>
         ) : user.role === 'eleve' ? (
           <EleveApp onLogout={handleLogout} />
         ) : (

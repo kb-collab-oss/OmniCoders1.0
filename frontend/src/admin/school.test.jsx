@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 
@@ -29,7 +29,6 @@ const PARENTS = {
   ],
 };
 const TEACHERS = { items: [{ id: 1, prenom: 'Nadia', nom: 'Mansouri' }] };
-const FUTURE = '2099-01-15';
 
 function renderAt(path, role = 'administration') {
   localStorage.setItem('token', 'jeton');
@@ -45,6 +44,7 @@ function renderAt(path, role = 'administration') {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.spyOn(window, 'confirm').mockReturnValue(true);
   localStorage.clear();
   admin.listClasses.mockResolvedValue(CLASSES);
   admin.listEleves.mockResolvedValue(STUDENTS);

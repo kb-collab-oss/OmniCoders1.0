@@ -7,7 +7,6 @@ vi.mock('../services/authService', async (importOriginal) => {
   return { ...actual, login: vi.fn(), register: vi.fn(), fetchMe: vi.fn() };
 });
 
-import * as authService from '../services/authService';
 import { AuthProvider } from '../auth/AuthContext';
 import HomePage from './HomePage';
 

@@ -1,4 +1,4 @@
-// Logo : un carnet (couverture violette, reliure sombre) avec un signet jaune.
+// Logo : un carnet (couverture bleue, reliure sombre) avec un signet jaune.
 export default function Logo({ size = 36 }) {
   return (
     <svg width={size} height={size} viewBox="0 0 48 48" aria-hidden="true" focusable="false">

@@ -7,7 +7,7 @@ import PasswordField from '../components/PasswordField';
 import AuthShell from '../components/AuthShell';
 
 export default function LoginPage() {
-  const { user, login } = useAuth();
+  const { user, login, loading: sessionLoading } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -17,6 +17,7 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
 
   // Déjà connecté : inutile de montrer le formulaire
+  if (sessionLoading) return <p className="status-message" role="status">Chargement…</p>;
   if (user && !loading) return <Navigate to="/espace" replace />;
 
   function handleChange(event) {
@@ -36,7 +37,8 @@ export default function LoginPage() {
     setServerError('');
     try {
       await login(values.email.trim(), values.password);
-      navigate(location.state?.from?.pathname || '/espace', { replace: true });
+      const from = location.state?.from;
+      navigate(from ? `${from.pathname}${from.search ?? ''}${from.hash ?? ''}` : '/espace', { replace: true });
     } catch (err) {
       // Message identique pour e-mail inconnu et mot de passe faux : on ne révèle pas quels comptes existent.
       setServerError(
