@@ -1,4 +1,6 @@
-
+jest.mock('../src/middleware/audit', () => ({
+  auditAccess: jest.fn(() => (req, res, next) => next())
+}));
 jest.mock('../src/config/db', () => {
   const mockClient = {
     query: jest.fn(),
@@ -12,17 +14,21 @@ jest.mock('../src/config/db', () => {
   };
 });
 
+// Utilisateur simulé : modifiable dans chaque test pour vérifier les accès.
+let mockAuthenticatedUser = {
+  id: 10,
+  role: 'enseignant',
+  etablissement_id: 3,
+  actif: true
+};
+
 jest.mock('../src/middleware/auth', () => {
   const actual = jest.requireActual('../src/middleware/auth');
 
   return {
     ...actual,
     authenticate: (req, res, next) => {
-      req.user = {
-        id: 10,
-        role: 'enseignant',
-        etablissement_id: 3
-      };
+      req.user = mockAuthenticatedUser;
       next();
     }
   };
@@ -98,11 +104,33 @@ const corpsDevoir = {
 
 beforeEach(() => {
   jest.clearAllMocks();
-client.query.mockReset();
-client.release.mockReset();
+
+  mockAuthenticatedUser = {
+    id: 10,
+    role: 'enseignant',
+    etablissement_id: 3,
+    actif: true
+  };
+
+  pool.query.mockReset();
+  pool.connect.mockReset();
+
+  client.query.mockReset();
+  client.release.mockReset();
+
+  pool.connect.mockResolvedValue(client);
+
   pool.query.mockResolvedValueOnce({
     rows: [profilEnseignant]
   });
+});
+afterEach(() => {
+  // clearAllMocks seul ne vide pas les réponses mockResolvedValueOnce.
+  jest.clearAllMocks();
+  pool.query.mockReset();
+  pool.connect.mockReset();
+  client.query.mockReset();
+  client.release.mockReset();
 });
 
 // ======================================================
@@ -125,11 +153,12 @@ test('ajoute une note non publiée pour un élève autorisé', async () => {
   expect(response.status).toBe(201);
   expect(response.body.note.publiee).toBe(false);
   expect(response.body.note.id).toBe(8);
-  expect(pool.query).toHaveBeenCalledTimes(3);
 
-  const insertion = pool.query.mock.calls[2];
+  const insertion = pool.query.mock.calls.find(
+    ([sql]) => sql.includes('INSERT INTO note')
+  );
 
-  expect(insertion[0]).toContain('INSERT INTO note');
+  expect(insertion).toBeDefined();
   expect(insertion[1][2]).toBe(2);
 });
 
@@ -142,7 +171,7 @@ test('refuse une note supérieure au barème', async () => {
     });
 
   expect(response.status).toBe(400);
-  expect(pool.query).toHaveBeenCalledTimes(1);
+  expect(pool.query).not.toHaveBeenCalledWith(   expect.stringContaining('INSERT INTO note'),   expect.anything() );
 });
 
 test('refuse un élève ou une matière non autorisé', async () => {
@@ -155,7 +184,10 @@ test('refuse un élève ou une matière non autorisé', async () => {
     .send(corpsNote);
 
   expect(response.status).toBe(403);
-  expect(pool.query).toHaveBeenCalledTimes(2);
+  expect(pool.query).not.toHaveBeenCalledWith(
+  expect.stringContaining('INSERT INTO note'),
+  expect.anything()
+);
 });
 
 test('modifie une note non publiée appartenant à l’enseignant', async () => {
@@ -1213,4 +1245,112 @@ test('retourne une erreur si les statistiques ne peuvent pas être récupérées
   expect(response.body.error).toBe(
     'Erreur lors de la récupération des statistiques'
   );
+});
+
+
+// ======================================================
+// TESTS ACCÈS AU PROFIL ENSEIGNANT
+// ======================================================
+test('refuse un utilisateur dont le compte est désactivé', async () => {
+  mockAuthenticatedUser.actif = false;
+
+  pool.query.mockReset();
+
+  const response = await request(app)
+    .get('/api/enseignant/dashboard');
+
+  expect(response.status).toBe(403);
+  expect(response.body.error).toBe('Compte désactivé');
+  expect(pool.query).not.toHaveBeenCalled();
+});
+
+test('refuse une requête lorsque req.user est undefined', async () => {
+  mockAuthenticatedUser = undefined;
+  pool.query.mockReset();
+
+  const response = await request(app)
+    .get('/api/enseignant/dashboard');
+
+  expect(response.status).toBe(403);
+  expect(response.body.error).toBe('Accès réservé aux enseignants');
+  expect(pool.query).not.toHaveBeenCalled();
+});
+// ======================================================
+// TESTS COMPLÉMENTAIRES
+// ======================================================
+test('consulte son profil', async () => {
+  const response = await request(app).get('/api/enseignant/profil');
+
+  expect(response.status).toBe(200);
+  expect(response.body.enseignant.id).toBe(2);
+});
+
+test('consulte ses classes', async () => {
+  pool.query.mockResolvedValueOnce({ rows: [{ classe_id: 3 }] });
+
+  const response = await request(app).get('/api/enseignant/classes');
+
+  expect(response.status).toBe(200);
+  expect(response.body.classes).toHaveLength(1);
+});
+
+test('refuse une note avec un corps vide', async () => {
+  const response = await request(app)
+    .post('/api/enseignant/classes/3/notes')
+    .send({});
+
+  expect(response.status).toBe(400);
+});
+
+test('accepte un message de 300 caractères', async () => {
+  pool.query.mockResolvedValueOnce({
+    rows: [{ id: 3, destinataire_id: 11 }]
+  });
+
+  const response = await request(app)
+    .post('/api/enseignant/messages')
+    .send({ destinataireId: 11, contenu: 'A'.repeat(300) });
+
+  expect(response.status).toBe(201);
+});
+
+test.each(['autorisations', 'incidents'])(
+  'refuse un élève inexistant (%s)',
+  async (ressource) => {
+    client.query.mockResolvedValue({ rows: [] });
+    const corps = ressource === 'autorisations'
+      ? corpsAutorisation
+      : corpsIncident;
+
+    const response = await request(app)
+      .post(`/api/enseignant/${ressource}`)
+      .send({ ...corps, eleveIds: [999999] });
+
+    expect(response.status).toBe(403);
+  }
+);
+
+test.each([
+  'classes',
+  'emploi-du-temps',
+  'messages/recus',
+  'messages/envoyes',
+  'autorisations',
+  'incidents'
+])('retourne 503 si la base est indisponible (%s)', async (chemin) => {
+  pool.query.mockRejectedValueOnce(
+    Object.assign(new Error('Base indisponible'), { code: 'ECONNREFUSED' })
+  );
+
+  const response = await request(app).get(`/api/enseignant/${chemin}`);
+
+  expect(response.status).toBe(503);
+});
+test('refuse les élèves d’une classe non affectée', async () => {
+  pool.query.mockResolvedValueOnce({ rows: [] });
+
+  const response = await request(app)
+    .get('/api/enseignant/classes/4/eleves');
+
+  expect(response.status).toBe(403);
 });

@@ -1,5 +1,6 @@
 jest.mock('../src/config/db', () => ({
-  query: jest.fn()
+  query: jest.fn(),
+  connect: jest.fn()
 }));
 
 const pool = require('../src/config/db');
@@ -14,6 +15,8 @@ function creerResponse() {
 
 afterEach(() => {
   jest.clearAllMocks();
+  pool.query.mockReset();
+  pool.connect.mockReset();
 });
 
 test('refuse un utilisateur qui n’est pas enseignant', async () => {
@@ -28,6 +31,40 @@ test('refuse un utilisateur qui n’est pas enseignant', async () => {
   expect(next).not.toHaveBeenCalled();
 });
 
+test('refuse un utilisateur sans JWT', async () => {
+  const req = {};
+  const res = creerResponse();
+  const next = jest.fn();
+
+  await requireEnseignant(req, res, next);
+
+  expect(res.status).toHaveBeenCalledWith(403);
+  expect(pool.query).not.toHaveBeenCalled();
+  expect(next).not.toHaveBeenCalled();
+});
+
+test('refuse un enseignant dont le compte est désactivé dans le JWT', async () => {
+  const req = {
+    user: {
+      id: 1,
+      role: 'enseignant',
+      etablissement_id: 2,
+      actif: false
+    }
+  };
+  const res = creerResponse();
+  const next = jest.fn();
+
+  await requireEnseignant(req, res, next);
+
+  expect(res.status).toHaveBeenCalledWith(403);
+  expect(res.json).toHaveBeenCalledWith({
+    error: 'Compte désactivé'
+  });
+  expect(pool.query).not.toHaveBeenCalled();
+  expect(next).not.toHaveBeenCalled();
+});
+
 test('refuse un JWT sans établissement', async () => {
   const req = { user: { id: 1, role: 'enseignant' } };
   const res = creerResponse();
@@ -37,6 +74,7 @@ test('refuse un JWT sans établissement', async () => {
 
   expect(res.status).toHaveBeenCalledWith(403);
   expect(pool.query).not.toHaveBeenCalled();
+  expect(next).not.toHaveBeenCalled();
 });
 
 test('autorise un enseignant actif avec un profil existant', async () => {
@@ -82,8 +120,11 @@ test('refuse un enseignant sans profil correspondant', async () => {
   expect(next).not.toHaveBeenCalled();
 });
 
-test('renvoie 500 si la base de données rencontre une erreur', async () => {
-  pool.query.mockRejectedValue(new Error('Base indisponible'));
+test('renvoie 503 si la base de données est indisponible', async () => {
+  const erreur = new Error('Base indisponible');
+  erreur.code = 'ECONNREFUSED';
+
+  pool.query.mockRejectedValue(erreur);
 
   const req = {
     user: { id: 1, role: 'enseignant', etablissement_id: 2 }
@@ -93,6 +134,9 @@ test('renvoie 500 si la base de données rencontre une erreur', async () => {
 
   await requireEnseignant(req, res, next);
 
-  expect(res.status).toHaveBeenCalledWith(500);
+  expect(res.status).toHaveBeenCalledWith(503);
+  expect(res.json).toHaveBeenCalledWith({
+    error: 'Service temporairement indisponible'
+  });
   expect(next).not.toHaveBeenCalled();
 });
