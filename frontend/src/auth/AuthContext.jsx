@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import * as authService from '../services/authService';
 
-const AuthContext = createContext(null);
+export const AuthContext = createContext(null);
 
 // Même clé que l'intercepteur de src/api.js, qui ajoute « Authorization: Bearer <jeton> » à chaque requête.
 // Piste d'amélioration : cookie httpOnly posé par le backend (le jeton ne serait plus lisible par le JavaScript).

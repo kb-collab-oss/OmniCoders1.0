@@ -13,7 +13,7 @@ import * as authService from '../services/authService';
 import * as admin from '../services/adminService';
 import { ApiError } from '../services/authService';
 import { AuthProvider } from '../auth/AuthContext';
-import App from '../App';
+import App from '../test/AdminTestApp';
 
 const CLASSES = { items: [{ id: 1, nom: '6A', niveau: '6e', effectif: 28, professeurPrincipal: '' }, { id: 2, nom: '6B', niveau: '6e', effectif: 27, professeurPrincipal: '' }] };
 const STUDENTS = {

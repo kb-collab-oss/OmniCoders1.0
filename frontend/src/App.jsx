@@ -1,58 +1,81 @@
-import { Route, Routes } from 'react-router-dom';
-import ProtectedRoute from './auth/ProtectedRoute';
-import SiteLayout from './components/SiteLayout';
-import HomePage from './pages/HomePage';
-import LoginPage from './pages/LoginPage';
-import RegisterPage from './pages/RegisterPage';
-import AdminLayout from './admin/AdminLayout';
-import AdminDashboard from './admin/AdminDashboard';
-import ClassesPage from './admin/ClassesPage';
-import ElevesPage from './admin/ElevesPage';
-import TimetablePage from './admin/TimetablePage';
-import JustificatifsPage from './admin/JustificatifsPage';
-import CirculairesPage from './admin/CirculairesPage';
-import AutorisationsPage from './admin/AutorisationsPage';
-import SanctionsPage from './admin/SanctionsPage';
-import DashboardPage from './pages/DashboardPage';
-import { ForbiddenPage, NotFoundPage } from './pages/StatusPages';
+import { lazy, Suspense, useState } from 'react';
+import { Toaster } from 'react-hot-toast';
+import Landing from './components/Landing';
+import Login from './components/Login';
+import SuperAdminDashboard from './components/SuperAdminDashboard';
+import RequestAccount from './components/RequestAccount';
+import EleveApp from './eleve/EleveApp';
+
+// Chargé à la demande : les styles de l'administration ne touchent pas les autres espaces au démarrage.
+const AdminApp = lazy(() => import('./admin/AdminApp'));
 
 export default function App() {
+  const [user, setUser] = useState(() => {
+    const token = localStorage.getItem('token');
+    const role = localStorage.getItem('role');
+    if (!token || !role) return null;
+    return {
+      token,
+      role,
+      email: localStorage.getItem('email'),
+      nom: localStorage.getItem('nom'),
+      prenom: localStorage.getItem('prenom'),
+      etablissement_id: localStorage.getItem('etablissement_id'),
+    };
+  });
+
+  const [publicView, setPublicView] = useState('landing');
+
+  const handleLogin = (userData) => setUser(userData);
+
+  const handleLogout = () => {
+    localStorage.clear();
+    setUser(null);
+    setPublicView('landing');
+  };
+
   return (
-    <Routes>
-      {/* Connexion et inscription : écran partagé, sans navbar ni footer */}
-      <Route path="/connexion" element={<LoginPage />} />
-      <Route path="/inscription" element={<RegisterPage />} />
-      {/* Administration : direction et super-admin. Le backend contrôle aussi les rôles (cette garde ne protège que l'affichage). */}
-      <Route
-        path="/admin"
-        element={
-          <ProtectedRoute roles={['administration', 'super_admin']}>
-            <AdminLayout />
-          </ProtectedRoute>
-        }
-      >
-        <Route index element={<AdminDashboard />} />
-        <Route path="eleves" element={<ElevesPage />} />
-        <Route path="classes" element={<ClassesPage />} />
-        <Route path="emploi-du-temps" element={<TimetablePage />} />
-        <Route path="justificatifs" element={<JustificatifsPage />} />
-        <Route path="circulaires" element={<CirculairesPage />} />
-        <Route path="autorisations" element={<AutorisationsPage />} />
-        <Route path="sanctions" element={<SanctionsPage />} />
-      </Route>
-      <Route element={<SiteLayout />}>
-        <Route path="/" element={<HomePage />} />
-        <Route
-          path="/espace"
-          element={
-            <ProtectedRoute>
-              <DashboardPage />
-            </ProtectedRoute>
-          }
+    <>
+      <Toaster position="top-right" reverseOrder={false} />
+
+      {user ? (
+        user.role === 'super_admin' ? (
+          <SuperAdminDashboard onLogout={handleLogout} />
+        ) : user.role === 'administration' ? (
+          <Suspense fallback={<p>Chargement…</p>}>
+            <AdminApp user={user} onLogout={handleLogout} />
+          </Suspense>
+        ) : user.role === 'eleve' ? (
+          <EleveApp onLogout={handleLogout} />
+        ) : (
+          <div style={{ padding: '50px', textAlign: 'center' }}>
+            <h1>Rôle non pris en charge.</h1>
+            <p style={{ color: '#64748b', marginTop: '8px' }}>
+              Rôle détecté : <strong>{user.role}</strong>
+            </p>
+            <button
+              onClick={handleLogout}
+              className="btn btn-primary"
+              style={{ marginTop: '20px', justifyContent: 'center' }}
+            >
+              Se déconnecter
+            </button>
+          </div>
+        )
+      ) : publicView === 'landing' ? (
+        <Landing
+          onLoginClick={() => setPublicView('login')}
+          onRegisterClick={() => setPublicView('request')}
         />
-        <Route path="/acces-refuse" element={<ForbiddenPage />} />
-        <Route path="*" element={<NotFoundPage />} />
-      </Route>
-    </Routes>
+      ) : publicView === 'login' ? (
+        <Login
+          onLogin={handleLogin}
+          onGoToRequest={() => setPublicView('request')}
+          onBackHome={() => setPublicView('landing')}
+        />
+      ) : (
+        <RequestAccount onBack={() => setPublicView('login')} />
+      )}
+    </>
   );
 }

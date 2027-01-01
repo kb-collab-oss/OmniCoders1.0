@@ -12,7 +12,7 @@ vi.mock('../services/adminService');
 import * as authService from '../services/authService';
 import * as admin from '../services/adminService';
 import { AuthProvider } from '../auth/AuthContext';
-import App from '../App';
+import App from '../test/AdminTestApp';
 
 const USERS = {
   items: [
