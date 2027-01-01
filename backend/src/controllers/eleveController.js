@@ -6,10 +6,6 @@ const { ecrireBulletin } = require('../services/bulletin');
 
 const JOURS = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'];
 
-// Les colonnes DATE sont renvoyées en texte (YYYY-MM-DD) pour éviter tout décalage de fuseau horaire.
-
-// Profil en lecture seule : identité, scolarité et responsables légaux (nom, prénom, lien).
-// Les coordonnées des parents (téléphone, e-mail) ne sont volontairement pas exposées.
 async function profil(req, res, next) {
   try {
     const e = req.eleve;
@@ -92,7 +88,7 @@ function choisirPeriode(periodes, demandee) {
   return { periode };
 }
 
-// Une note n'est visible que si elle est publiée (EF-16) et non supprimée.
+// Une note n'est visible que si elle est publiée et non supprimée.
 async function lireNotesPubliees(eleveId, periodeId) {
   const result = await pool.query(
     `SELECT n.id, n.intitule, n.valeur, n.bareme, n.coefficient, n.type, n.statut, n.appreciation,
@@ -148,7 +144,7 @@ async function notes(req, res, next) {
   }
 }
 
-// GET /api/me/bulletin.pdf?periode_id= : bulletin de la période, généré à la volée (EF-14).
+// GET /api/me/bulletin.pdf?periode_id= : bulletin de la période
 async function bulletin(req, res, next) {
   try {
     const periodes = await lirePeriodes(req.eleve.etablissement_id);
@@ -253,8 +249,8 @@ async function absences(req, res, next) {
   }
 }
 
-// Vie scolaire : l'élève ne voit que ce qui est marqué « visible des familles » (EF-73, TS-14).
-// Le déclarant et la gravité restent internes à l'équipe.
+// Vie scolaire : l'élève ne voit que ce qui est marqué 
+// Le déclarant et la gravité restent internes à l'équipe
 async function vieScolaire(req, res, next) {
   try {
     const result = await pool.query(

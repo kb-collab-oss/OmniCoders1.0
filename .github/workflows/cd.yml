@@ -1,165 +1,182 @@
-name: CD - Global Platform (Build, Recette, Verify & Prod)
+name: CD - Publication Docker Hub, Recette & Vérification
 
 on:
+  workflow_run:
+    workflows: ['CI Tests & Build']
+    types: [completed]
+    branches: [develop, main]
   push:
-    branches: [ develop, main ]
+    tags: ['v*']
   workflow_dispatch:
 
 permissions:
   contents: read
-  packages: write
 
 env:
-  REGISTRY: ghcr.io
+
+  SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+  BRANCH: ${{ github.event.workflow_run.head_branch || github.ref_name }}
+  HUB_USER: ${{ secrets.DOCKERHUB_USERNAME }}
 
 jobs:
   build-and-push:
-    name: 1. Build & Push Docker Images (GHCR)
+    name: 1. Build & Push (Docker Hub) - ${{ matrix.name }}
+    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
-    outputs:
-      repo_lower: ${{ steps.repo.outputs.name }}
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - name: backend
+            context: ./backend
+            build_args: ''
+          - name: frontend
+            context: ./frontend
+            build_args: VITE_API_URL=/api
+          - name: db-recette
+            context: ./database
+            build_args: ''
 
     steps:
-      - name: Checkout repository
+      - name: Checkout (commit testé par la CI)
         uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SHA }}
 
-      - name: Log in to GHCR
+      - name: Vérifier les secrets Docker Hub
+        env:
+          HUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          if [ -z "$HUB_USER" ] || [ -z "$HUB_TOKEN" ]; then
+            echo "::error::Secrets DOCKERHUB_USERNAME et DOCKERHUB_TOKEN manquants (Settings > Secrets and variables > Actions)"
+            exit 1
+          fi
+
+      - name: Connexion à Docker Hub
         uses: docker/login-action@v3
         with:
-          registry: ${{ env.REGISTRY }}
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      - name: Set lowercase repository name
-        id: repo
-        run: echo "name=$(echo '${{ github.repository }}' | tr '[:upper:]' '[:lower:]')" >> $GITHUB_OUTPUT
+      - name: Calculer les tags (sha-xxxxxxx, latest/develop, v1.0 si tag)
+        id: meta
+        env:
+          IMAGE: ${{ secrets.DOCKERHUB_USERNAME }}/carnet-${{ matrix.name }}
+        run: |
+          tags="sha-${SHA::7}"
+          if [ "$BRANCH" = "main" ]; then tags="$tags latest"; fi
+          if [ "$BRANCH" = "develop" ]; then tags="$tags develop"; fi
+          case "$GITHUB_REF" in
+            refs/tags/v*) tags="$tags $GITHUB_REF_NAME" ;;
+          esac
+          {
+            echo "tags<<EOF"
+            for t in $tags; do echo "$IMAGE:$t"; done
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
-      - name: Build and push Backend
+      - name: Build and push
         uses: docker/build-push-action@v6
         with:
-          context: ./backend
+          context: ${{ matrix.context }}
           push: true
-          tags: |
-            ${{ env.REGISTRY }}/${{ steps.repo.outputs.name }}/backend:${{ github.sha }}
-            ${{ env.REGISTRY }}/${{ steps.repo.outputs.name }}/backend:latest
-
-      - name: Build and push Frontend
-        uses: docker/build-push-action@v6
-        with:
-          context: ./frontend
-          push: true
-          tags: |
-            ${{ env.REGISTRY }}/${{ steps.repo.outputs.name }}/frontend:${{ github.sha }}
-            ${{ env.REGISTRY }}/${{ steps.repo.outputs.name }}/frontend:latest
+          tags: ${{ steps.meta.outputs.tags }}
+          build-args: ${{ matrix.build_args }}
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
 
   recette-verify:
-    name: 2. Recette Deployment & Full Verification
+    name: 2. Recette (déploiement des images publiées) & vérification
     needs: build-and-push
     runs-on: ubuntu-latest
-
-    services:
-      postgres:
-        image: postgres:15-alpine
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: testpassword
-          POSTGRES_DB: educonnect
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 5
+    env:
+      RECETTE_DB_PASSWORD: recette_only_not_a_secret
+      RECETTE_JWT_SECRET: recette_only_jwt_secret_not_a_secret_0123456789
 
     steps:
-      - name: Checkout repository
+      - name: Checkout
         uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SHA }}
 
-      - name: Load database schema and seed data
-        env:
-          PGPASSWORD: testpassword
-        run: |
-          if [ -f database/init.sql ]; then
-            psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d educonnect -f database/init.sql
-          fi
-          if [ -f database/seed.sql ]; then
-            psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d educonnect -f database/seed.sql
-          fi
-
-      - name: Log in to GHCR
+      - name: Connexion à Docker Hub
         uses: docker/login-action@v3
         with:
-          registry: ${{ env.REGISTRY }}
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      - name: Start Backend & Frontend containers from GHCR
+      - name: Déployer la recette avec les images PUBLIÉES (mêmes noms de services que docker-compose.yml)
         run: |
-          docker run -d --name educonnect-backend \
-            --network host \
-            -e PORT=3000 \
-            -e DB_HOST=127.0.0.1 \
-            -e DB_PORT=5432 \
-            -e DB_USER=postgres \
-            -e DB_PASSWORD=testpassword \
-            -e DB_NAME=educonnect \
-            -e JWT_SECRET=ci_test_secret_change_me \
-            -e NODE_ENV=production \
-            -e ENABLE_TEST_ENDPOINTS=false \
-            -e DISABLE_RATE_LIMIT=false \
-            ${{ env.REGISTRY }}/${{ needs.build-and-push.outputs.repo_lower }}/backend:${{ github.sha }}
+          TAG="sha-${SHA::7}"
+          docker network create recette
 
-          docker run -d --name educonnect-frontend \
-            -p 8080:80 \
-            ${{ env.REGISTRY }}/${{ needs.build-and-push.outputs.repo_lower }}/frontend:${{ github.sha }}
+          docker run -d --name db --network recette \
+            -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD="$RECETTE_DB_PASSWORD" -e POSTGRES_DB=carnet_scolaire \
+            "$HUB_USER/carnet-db-recette:$TAG"
 
-      - name: Wait for Backend readiness
-        run: |
-          for i in $(seq 1 15); do
-            if curl -fsS http://127.0.0.1:3000/api/health > /dev/null; then
-              echo "Backend ready!"
-              exit 0
-            fi
+          # -h 127.0.0.1 : pret seulement apres le chargement du seed (le serveur temporaire d'init n'ecoute pas en TCP)
+          ready=0
+          for _ in $(seq 1 30); do
+            if docker exec db pg_isready -h 127.0.0.1 -U postgres -d carnet_scolaire >/dev/null 2>&1; then ready=1; break; fi
             sleep 2
           done
-          echo " Backend failed to become ready in time"
-          exit 1
+          [ "$ready" = "1" ] || { echo "::error::La base de recette n'a pas démarré"; docker logs db; exit 1; }
 
-      - name: Run Global CD Verification (All Modules)
-        env:
-          API_URL: http://127.0.0.1:3000
-          FRONT_URL: http://127.0.0.1:8080
+          docker run -d --name backend --network recette -p 4000:4000 \
+            -e DB_HOST=db -e DB_PORT=5432 -e DB_USER=postgres -e DB_PASSWORD="$RECETTE_DB_PASSWORD" -e DB_NAME=carnet_scolaire \
+            -e JWT_SECRET="$RECETTE_JWT_SECRET" -e NODE_ENV=production \
+            -e DISABLE_RATE_LIMIT=false -e ENABLE_TEST_ENDPOINTS=false \
+            "$HUB_USER/carnet-backend:$TAG"
+
+          # Le conteneur doit s'appeler « frontend » et le backend « backend » : nginx.conf proxifie vers http://backend:4000
+          docker run -d --name frontend --network recette -p 8080:80 "$HUB_USER/carnet-frontend:$TAG"
+
+      - name: Attendre que l'application réponde (via le frontend, donc proxy Nginx compris)
         run: |
-          if [ -f scripts/cd-verify-all.sh ]; then
-            chmod +x scripts/cd-verify-all.sh
-            ./scripts/cd-verify-all.sh
-          elif [ -f scripts/cd-verify.sh ]; then
-            chmod +x scripts/cd-verify.sh
-            ./scripts/cd-verify.sh
-          else
-            echo " Aucun script de vérification CD trouvé dans scripts/"
-            exit 1
-          fi
+          ready=0
+          for _ in $(seq 1 30); do
+            if curl -fs http://127.0.0.1:8080/api/health >/dev/null; then ready=1; break; fi
+            sleep 2
+          done
+          [ "$ready" = "1" ] || { echo "::error::L'application n'est pas prête après 60 s"; exit 1; }
 
-      - name: Show logs on failure
+      - name: Vérification CD (infra, sécurité, RBAC, parcours élève, anti-force-brute)
+        env:
+          API_URL: http://127.0.0.1:4000
+          FRONT_URL: http://127.0.0.1:8080
+        run: bash backend/scripts/cd-verify.sh
+
+      - name: Résumé (images publiées et commande de lancement)
+        if: always()
+        run: |
+          {
+            echo "### Images publiées sur Docker Hub"
+            echo "- \`$HUB_USER/carnet-backend:sha-${SHA::7}\`"
+            echo "- \`$HUB_USER/carnet-frontend:sha-${SHA::7}\`"
+            echo "- \`$HUB_USER/carnet-db-recette:sha-${SHA::7}\`"
+            echo ""
+            echo "Lancement : \`DOCKERHUB_USERNAME=$HUB_USER TAG=sha-${SHA::7} docker compose -f docker-compose.hub.yml up -d\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Journaux des conteneurs en cas d'échec
         if: failure()
         run: |
-          echo "=== Backend logs ==="
-          docker logs educonnect-backend || true
-          echo "=== Frontend logs ==="
-          docker logs educonnect-frontend || true
+          for c in db backend frontend; do
+            echo "=== logs $c ==="
+            docker logs "$c" 2>&1 | tail -50 || true
+          done
 
   deploy-production:
-    name: 3. Production Gate (Manual Approval)
+    name: 3. Production (validation manuelle)
     needs: recette-verify
-    if: github.ref == 'refs/heads/main'
-    environment: production
+    if: ${{ github.event.workflow_run.head_branch == 'main' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v') }}
+     environment: production
     runs-on: ubuntu-latest
     steps:
-      - name: Production deployment placeholder
+      - name: 'Déploiement production (à compléter : SSH ou hébergeur)'
         run: |
-          echo "Validation manuelle réussie : prêt à déployer les images ${{ env.REGISTRY }}/${{ needs.build-and-push.outputs.repo_lower }}:{backend,frontend}:${{ github.sha }}"
+          echo "Recette validée. Images prêtes pour la production : $HUB_USER/carnet-{backend,frontend}:sha-${SHA::7}"
+          echo "Commande de déploiement : docker compose -f docker-compose.hub.yml pull && docker compose -f docker-compose.hub.yml up -d"

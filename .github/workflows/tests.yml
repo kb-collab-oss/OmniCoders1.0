@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: ["develop", "main"]
   push:
-    branches: ["develop", "main","feature/espace-eleve"]
+    branches: ["develop", "main"]
 
 jobs:
   test-and-build:
@@ -52,7 +52,7 @@ jobs:
       - name: Lint (Vérifier le code)
         run: cd backend && npm run lint
 
-      - name: "Tests unitaires Backend (droits, moyennes, PDF : sans base de données)"
+      - name: 'Tests unitaires Backend (droits, moyennes, PDF - sans base de données)'
         run: cd backend && npm test
 
       - name: Charger le schéma (init.sql)
@@ -78,9 +78,9 @@ jobs:
           APP_PID=$!
 
           # Filet de sécurité : tue le serveur même si npm test échoue
-          trap "kill $APP_PID 2>/dev/null || true" EXIT
+          trap 'kill $APP_PID 2>/dev/null || true' EXIT
 
-          for i in $(seq 1 30); do
+          for _ in $(seq 1 30); do
             if curl -sf http://localhost:4000/api/health >/dev/null; then
               break
             fi
@@ -95,11 +95,13 @@ jobs:
 
       - name: Build Complet (docker compose)
         run: |
-          echo "DB_USER=postgres" > .env
-          echo "DB_PASSWORD=postgres" >> .env
-          echo "DB_NAME=carnet_scolaire" >> .env
-          echo "JWT_SECRET=test" >> .env
-          echo "DB_HOST_PORT=5433" >> .env
+          {
+            echo "DB_USER=postgres"
+            echo "DB_PASSWORD=postgres"
+            echo "DB_NAME=carnet_scolaire"
+            echo "JWT_SECRET=test"
+            echo "DB_HOST_PORT=5433"
+          } > .env
           docker compose build --no-cache
           docker compose up -d
           sleep 15
