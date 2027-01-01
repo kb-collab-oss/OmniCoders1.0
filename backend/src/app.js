@@ -1,5 +1,7 @@
 const express = require('express');
 const cors = require('cors');
+const helmet = require('helmet');
+const rateLimit = require('express-rate-limit');
 
 const healthRoutes = require('./routes/health');
 const authRoutes = require('./routes/auth');
@@ -11,11 +13,37 @@ const enseignantRoutes = require('./routes/enseignant');
 const auditLogsRoutes = require('./routes/audit-logs');
 const etablissementsRoutes = require('./routes/etablissements');
 const meRoutes = require('./routes/me');
+const { errorHandler } = require('./middleware/error');
 
 const app = express();
 
+app.use(helmet({ contentSecurityPolicy: false }));
 app.use(cors());
 app.use(express.json());
+
+const rateLimitDisabled =
+  process.env.NODE_ENV === 'test' || process.env.DISABLE_RATE_LIMIT === 'true';
+
+const loginLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Trop de tentatives, réessayez dans 15 minutes' },
+  skip: () => rateLimitDisabled,
+});
+
+const requestsLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Trop de demandes, réessayez dans 15 minutes' },
+  skip: () => rateLimitDisabled,
+});
+
+app.use('/api/auth/login', loginLimiter);
+app.use('/api/requests', requestsLimiter);
 
 app.use('/health', healthRoutes);
 app.use('/api/health', healthRoutes);
@@ -28,5 +56,10 @@ app.use('/api/etablissements', etablissementsRoutes);
 app.use('/api/me', meRoutes);
 app.use('/api/settings', settingsRoutes);
 app.use('/api/enseignant', enseignantRoutes);
+
+app.use((req, res) => {
+  res.status(404).json({ error: 'Route non trouvée' });
+});
+app.use(errorHandler);
 
 module.exports = app;
