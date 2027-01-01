@@ -40,8 +40,8 @@ jobs:
       - name: Setup Node.js 22
         uses: actions/setup-node@v4
         with:
-          node-version: '22'
-          cache: 'npm'
+          node-version: "22"
+          cache: "npm"
           cache-dependency-path: |
             backend/package-lock.json
             tests/package-lock.json
@@ -68,8 +68,11 @@ jobs:
       - name: Diagnostic - verifier le hash bcrypt en base
         run: cd backend && node scripts/verify-seed.js
 
-      - name: Installer les dépendances des Tests (intégration)
+      - name: Installer les dépendances des tests racine
         run: cd tests && npm ci
+
+      - name: Tests unitaires Backend
+        run: cd backend && npm test -- --runInBand
 
       - name: Lancer le serveur et les tests d'intégration
         run: |
@@ -89,6 +92,8 @@ jobs:
 
           cd ../tests
           npm test
+
+          kill $APP_PID
 
       - name: Build Docker Backend
         run: docker build -t carnet-backend:test ./backend
