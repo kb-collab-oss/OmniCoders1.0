@@ -1,6 +1,6 @@
 -- =====================================================================
 -- Données FICTIVES de recette (aucune donnée réelle).
--- Mot de passe de tous les comptes : Test1234!
+-- Mot de passe de tous les comptes : Test1234
 -- Exécuté par Docker après init.sql.
 -- =====================================================================
 BEGIN;
@@ -15,7 +15,7 @@ WHERE code = 'OLIV-01';
 
 -- Comptes : super-admin, administration, enseignant, 3 parents, 1 élève
 INSERT INTO utilisateur (etablissement_id, email, mot_de_passe_hash, role)
-SELECT e.id, v.email, '$2b$10$V7AGArxl/nC/VgOVQv3DeeI39vnKcfNKvpIZJW/5H9KO9utte4XNy', v.role FROM etablissement e,
+SELECT e.id, v.email, '$2b$10$dhyTOqFZdF0kbDSOzhXRU.zNKBQuAGeuM0IN4.cGfVksSTbIZ2qbC', v.role FROM etablissement e,
   (VALUES
     ('super@ecole.test',       'super_admin'),
     ('admin@ecole.test',       'administration'),
@@ -96,5 +96,23 @@ SELECT (SELECT id FROM eleve WHERE matricule = 'M-0001'), (SELECT id FROM enseig
 
 INSERT INTO absence (eleve_id, enseignant_id, date_absence, type, statut_justification)
 SELECT (SELECT id FROM eleve WHERE matricule = 'M-0003'), (SELECT id FROM enseignant LIMIT 1), '2026-10-07', 'retard', 'non_justifiee';
+
+-- Super-admin : 2FA activée avec un secret fixe pour les tests/démo
+-- Secret base32 valide (32 chars) : à documenter pour la démo Google Authenticator
+UPDATE utilisateur
+SET double_auth = TRUE,
+    totp_secret = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP'
+WHERE email = 'super@ecole.test';
+
+-- Admin de l'établissement : 2FA activée (secret différent du super_admin)
+UPDATE utilisateur
+SET double_auth = TRUE,
+    totp_secret = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ'
+WHERE email = 'admin@ecole.test';
+
+-- 2ème établissement (pour démonstration multi-tenant)
+INSERT INTO etablissement (nom, code, adresse, annee_active)
+VALUES ('Lycée El Kiffan', 'ELK-2026-A7F3', 'Rue de la Liberté (fictif)', '2026-2027')
+ON CONFLICT (code) DO NOTHING;
 
 COMMIT;

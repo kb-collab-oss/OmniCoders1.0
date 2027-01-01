@@ -2,7 +2,7 @@ const API = process.env.API_URL || "http://localhost:4000/api";
 const ORIGIN = new URL(API).origin;
 const { Client } = require('pg'); // Pour chercher l'ID par matricule
 
-// Mot de passe avec le "!"
+// 1. CORRECTION REVIEW : Mot de passe avec le "!"
 const PASSWORD = "Test1234"; 
 const EMAIL_PARENT_A = "parent.a@ecole.test";
 const EMAIL_PARENT_B = "parent.b@ecole.test";
@@ -49,15 +49,21 @@ async function getToken(email) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ email: email, password: PASSWORD }),
   });
-  
-  expect(res.status).toBe(200); 
+
+  if (res.status !== 200) {
+    const text = await res.text();
+    throw new Error(
+      `Login echoue pour ${email} : HTTP ${res.status} — body: ${text}\n` +
+      `=> Verifier le hash bcrypt dans database/seed.sql pour "${PASSWORD}"`
+    );
+  }
+
   const data = await res.json();
-  expect(data.token).toBeTruthy(); 
+  expect(data.token).toBeTruthy();
   return data.token;
 }
 
-// Toujours en skip car la route n'est pas dans notre module
-test.skip("une route protegee sans jeton renvoie 401", async () => {
+test("une route protegee sans jeton renvoie 401", async () => {
   const res = await fetch(`${API}/me/notes`);
   expect(res.status).toBe(401);
 });
