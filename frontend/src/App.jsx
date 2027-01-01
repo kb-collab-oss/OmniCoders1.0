@@ -9,6 +9,7 @@ import ErrorBoundary from './components/ErrorBoundary';
 
 // Chargé à la demande : les styles de l'administration ne touchent pas les autres espaces au démarrage.
 const AdminApp = lazy(() => import('./admin/AdminApp'));
+const EnseignantApp = lazy(() => import('./enseignant/EnseignantApp'));
 
 export default function App() {
   const [user, setUser] = useState(() => {
@@ -46,6 +47,12 @@ export default function App() {
           <ErrorBoundary>
             <Suspense fallback={<p>Chargement…</p>}>
               <AdminApp user={user} onLogout={handleLogout} />
+            </Suspense>
+          </ErrorBoundary>
+        ) : user.role === 'enseignant' ? (
+          <ErrorBoundary>
+            <Suspense fallback={<p>Chargement…</p>}>
+              <EnseignantApp user={user} onLogout={handleLogout} />
             </Suspense>
           </ErrorBoundary>
         ) : user.role === 'eleve' ? (
