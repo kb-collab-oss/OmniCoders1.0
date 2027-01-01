@@ -28,7 +28,6 @@ export default function AdminApp({ user, onLogout }) {
             <Route path="circulaires" element={<CirculairesPage />} />
             <Route path="autorisations" element={<AutorisationsPage />} />
             <Route path="sanctions" element={<SanctionsPage />} />
-            <Route path="*" element={<NotFoundPage />} />
           </Route>
           <Route path="*" element={<Navigate to="/admin" replace />} />
         </Routes>
