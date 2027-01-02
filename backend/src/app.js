@@ -2,7 +2,7 @@ const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
-
+const adminUsersRoutes = require('./routes/admin-users');
 const healthRoutes = require('./routes/health');
 const authRoutes = require('./routes/auth');
 const twoFaRoutes = require('./routes/2fa');
@@ -47,7 +47,7 @@ const requestsLimiter = rateLimit({
 
 app.use('/api/auth/login', loginLimiter);
 app.use('/api/requests', requestsLimiter);
-
+app.use('/api/admin-users', adminUsersRoutes);
 app.use('/health', healthRoutes);
 app.use('/api/health', healthRoutes);
 app.use('/api/auth', authRoutes);
