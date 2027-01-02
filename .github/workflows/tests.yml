@@ -37,6 +37,7 @@ jobs:
       DB_USER: postgres
       DB_PASSWORD: postgres
       DB_NAME: carnet_test
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/carnet_test?sslmode=disable
       JWT_SECRET: test-secret-for-ci
       NODE_ENV: test
       DISABLE_RATE_LIMIT: true
@@ -80,7 +81,6 @@ jobs:
       - name: Exécuter les tests backend
         working-directory: backend
         run: npm test -- --runInBand
-        continue-on-error: false
 
       - name: Vérifier les migrations
         working-directory: backend
@@ -99,13 +99,7 @@ jobs:
 
       - name: Tester le démarrage Docker Compose
         run: |
-          {
-            echo "DATABASE_URL=postgresql://postgres:postgres@host.docker.internal:5432/carnet_test?sslmode=disable"
-            echo "JWT_SECRET=test-secret-for-ci"
-            echo "NODE_ENV=test"
-            echo "DISABLE_RATE_LIMIT=true"
-            echo "ENABLE_TEST_ENDPOINTS=true"
-          } > .env
+          export DATABASE_URL="postgresql://postgres:postgres@host.docker.internal:5432/carnet_test?sslmode=disable"
 
           docker compose up -d
 
