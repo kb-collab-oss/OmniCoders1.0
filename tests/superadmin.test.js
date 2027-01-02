@@ -84,6 +84,8 @@ async function creerDemande(suffix) {
       prenom: 'SuperAdmin',
       email,
       role_demande: 'parent',
+      date_naissance: '1980-01-15',
+      telephone: '0550112233',
     }),
   });
   return { status: res.status, body: await res.json(), email };
@@ -306,6 +308,8 @@ describe('Demandes enseignant enrichies', () => {
         prenom: 'Paul',
         email,
         role_demande: 'enseignant',
+        date_naissance: '1980-03-20',
+        telephone: '0661223344',
         specialites: 'Histoire-Géo',
         password: 'PaulPass2026!',
       }),

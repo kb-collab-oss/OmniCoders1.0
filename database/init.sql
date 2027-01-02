@@ -55,7 +55,8 @@ CREATE TABLE parent (
   utilisateur_id    INT NOT NULL UNIQUE REFERENCES utilisateur(id),
   nom               TEXT NOT NULL,
   prenom            TEXT NOT NULL,
-  telephone         TEXT
+  telephone         TEXT,
+  date_naissance    DATE
 );
 
 CREATE TABLE classe (
@@ -76,6 +77,7 @@ CREATE TABLE eleve (
   nom               TEXT NOT NULL,
   prenom            TEXT NOT NULL,
   date_naissance    DATE,
+  telephone         TEXT,
   matricule         TEXT NOT NULL,
   statut            TEXT NOT NULL DEFAULT 'actif' CHECK (statut IN ('actif','sorti','archive')),
   UNIQUE (etablissement_id, matricule)

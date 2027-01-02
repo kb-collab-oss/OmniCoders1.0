@@ -2,6 +2,7 @@ const pool = require('../config/db');
 const bcrypt = require('bcrypt');
 const crypto = require('crypto');
 const logger = require('../config/logger');
+const { validerDemande } = require('../utils/demandeValidation');
 
 const ROLES_DEMANDE = ['eleve', 'parent', 'enseignant', 'administration'];
 const STATUTS_VALIDES = ['en_attente', 'approuvee', 'refusee'];
@@ -12,14 +13,6 @@ function validatePassword(pwd) {
   if (!/[a-zA-Z]/.test(pwd)) return false;
   if (!/[0-9]/.test(pwd)) return false;
   return true;
-}
-
-function isValidDate(str) {
-  if (typeof str !== 'string') return false;
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(str)) return false;
-  const d = new Date(`${str}T00:00:00Z`);
-  if (Number.isNaN(d.getTime())) return false;
-  return d.toISOString().slice(0, 10) === str;
 }
 
 // ---------- Route publique ----------
@@ -49,32 +42,25 @@ async function createRequest(req, res) {
     return res.status(400).json({ error: 'Email invalide' });
   }
 
-  // Validation des champs optionnels enseignant
-  if (date_naissance !== undefined && date_naissance !== null && date_naissance !== '') {
-    if (!isValidDate(date_naissance)) {
-      return res.status(400).json({ error: 'Date de naissance invalide (YYYY-MM-DD)' });
-    }
-  }
-  if (telephone !== undefined && telephone !== null && typeof telephone !== 'string') {
-    return res.status(400).json({ error: 'Téléphone invalide' });
-  }
-  if (specialites !== undefined && specialites !== null && typeof specialites !== 'string') {
-    return res.status(400).json({ error: 'Spécialités invalides' });
-  }
   if (photo_url !== undefined && photo_url !== null && typeof photo_url !== 'string') {
     return res.status(400).json({ error: 'URL photo invalide' });
   }
 
-  // Mot de passe optionnel (si fourni, validé et hashé)
-  let motDePasseHash = null;
-  if (password !== undefined && password !== null && password !== '') {
-    if (!validatePassword(password)) {
-      return res.status(400).json({
-        error: 'Mot de passe invalide (8+ caractères, 1 lettre, 1 chiffre)',
-      });
-    }
-    motDePasseHash = await bcrypt.hash(password, 10);
+  // Mot de passe optionnel : validé ici, haché après les autres contrôles.
+  const aUnMotDePasse = password !== undefined && password !== null && password !== '';
+  if (aUnMotDePasse && !validatePassword(password)) {
+    return res.status(400).json({
+      error: 'Mot de passe invalide (8+ caractères, 1 lettre, 1 chiffre)',
+    });
   }
+
+  // Règles par rôle : date de naissance, âge, téléphone, spécialités.
+  const regles = validerDemande({ role_demande, date_naissance, telephone, specialites });
+  if (regles.error) {
+    return res.status(400).json({ error: regles.error });
+  }
+
+  const motDePasseHash = aUnMotDePasse ? await bcrypt.hash(password, 10) : null;
 
   try {
     const etabRes = await pool.query(
@@ -115,9 +101,9 @@ async function createRequest(req, res) {
         prenom,
         email,
         role_demande,
-        date_naissance || null,
-        telephone || null,
-        specialites || null,
+        regles.valeurs.date_naissance,
+        regles.valeurs.telephone,
+        regles.valeurs.specialites,
         photo_url || null,
         motDePasseHash,
       ]
@@ -223,8 +209,9 @@ async function approveRequest(req, res) {
     // Créer le profil correspondant
     if (demande.role_demande === 'parent') {
       await client.query(
-        'INSERT INTO parent (etablissement_id, utilisateur_id, nom, prenom) VALUES ($1, $2, $3, $4)',
-        [etabId, userId, demande.nom, demande.prenom]
+        `INSERT INTO parent (etablissement_id, utilisateur_id, nom, prenom, telephone, date_naissance)
+         VALUES ($1, $2, $3, $4, $5, $6)`,
+        [etabId, userId, demande.nom, demande.prenom, demande.telephone, demande.date_naissance]
       );
     } else if (demande.role_demande === 'enseignant') {
       await client.query(
@@ -246,9 +233,9 @@ async function approveRequest(req, res) {
     } else if (demande.role_demande === 'eleve') {
       const matricule = 'M-AUTO-' + Date.now();
       await client.query(
-        `INSERT INTO eleve (etablissement_id, utilisateur_id, nom, prenom, matricule, date_naissance)
-         VALUES ($1, $2, $3, $4, $5, $6)`,
-        [etabId, userId, demande.nom, demande.prenom, matricule, demande.date_naissance]
+        `INSERT INTO eleve (etablissement_id, utilisateur_id, nom, prenom, matricule, date_naissance, telephone)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        [etabId, userId, demande.nom, demande.prenom, matricule, demande.date_naissance, demande.telephone]
       );
     }
 
