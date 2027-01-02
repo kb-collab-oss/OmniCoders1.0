@@ -9,6 +9,8 @@ const { auditAccess } = require('../middleware/audit');
 
 // Types d'évaluation autorisés pour les notes.
 const TYPES_AUTORISES = [
+  'evaluation',
+  'composition',
   'devoir',
   'controle',
   'examen',

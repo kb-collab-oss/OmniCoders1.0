@@ -30,36 +30,9 @@ const peutChoisirMatiere =
   const [notesExistantes, setNotesExistantes] = useState([]);
   const [intitule, setIntitule] = useState("");
   const [dateEvaluation, setDateEvaluation] = useState("");
-  const [evaluationSelectionnee, setEvaluationSelectionnee] = useState("");
   const [message, setMessage] = useState("");
   const [erreur, setErreur] = useState("");
   const [chargement, setChargement] = useState(false);
-  // Préparer la liste des évaluations déjà enregistrées
-const evaluationsExistantes = Array.from(
-  new Map(
-    notesExistantes
-      .filter(
-        (note) =>
-          Number(note.matiere_id) === Number(matiere) &&
-          note.periode === periodes.find(
-            (p) => String(p.id) === periode
-          )?.nom
-      )
-      .map((note) => {
-        const date = note.date_evaluation?.split("T")[0] || "";
-        const cle = `${note.intitule}|${date}`;
-
-        return [
-          cle,
-          {
-            cle,
-            intitule: note.intitule,
-            date,
-          },
-        ];
-      })
-  ).values()
-);
     // Charger les périodes de l'établissement
   useEffect(() => {
     async function chargerPeriodes() {
@@ -125,44 +98,21 @@ setNotes({});
       }));
     }
   };
-  // Sélectionner une évaluation existante
-const selectionnerEvaluation = (cle) => {
-  setEvaluationSelectionnee(cle);
-  setMessage("");
-  setErreur("");
-
-  if (!cle) {
-    setIntitule("");
-    setDateEvaluation("");
-    setNotes({});
-    return;
-  }
-
-  const evaluation = evaluationsExistantes.find(
-    (e) => e.cle === cle
-  );
-
-  if (!evaluation) return;
-
-  setIntitule(evaluation.intitule);
-  setDateEvaluation(evaluation.date);
-
-  const notesEvaluation = {};
-
-  notesExistantes
-    .filter(
-      (note) =>
-        Number(note.matiere_id) === Number(matiere) &&
-        Number(note.eleve_id) > 0 &&
-        note.intitule === evaluation.intitule &&
-      note.date_evaluation?.split("T")[0] === evaluation.date
-    )
-    .forEach((note) => {
-      notesEvaluation[note.eleve_id] = note.valeur ?? "";
-    });
-
-  setNotes(notesEvaluation);
-};
+  // Choisir le type de note et recharger ce qui est déjà enregistré
+  const choisirType = (nom) => {
+    setIntitule(nom);
+    setMessage("");
+    setErreur("");
+    const existantes = notesExistantes.filter(
+      (n) => Number(n.matiere_id) === Number(matiere) && n.intitule === nom
+    );
+    setDateEvaluation(
+      existantes[0]?.date_evaluation?.split("T")[0] ||
+        periodes.find((p) => String(p.id) === periode)?.debut ||
+        ""
+    );
+    setNotes(Object.fromEntries(existantes.map((n) => [n.eleve_id, n.valeur ?? ""])));
+  };
 
   // Nombre de notes saisies
   const nbSaisies = eleves.filter(
@@ -204,7 +154,7 @@ const selectionnerEvaluation = (cle) => {
           bareme: 20,
           coefficient: matiereSelectionnee?.coefficient || 1,
           dateEvaluation,
-          type: "devoir",
+          type: { "Évaluation": "evaluation", Devoir: "devoir", Composition: "composition" }[intitule],
           statut: "normale",
         };
 
@@ -272,7 +222,11 @@ const selectionnerEvaluation = (cle) => {
       for (const note of aPublier) {
         await publierNote(classe.id, note.note_id, token);
       }
-      setMessage("Notes publiées : visibles par les élèves et l'administration.");
+      setMessage(
+        intitule === "Évaluation"
+          ? "Notes transmises à l'administration (non affichées aux élèves)."
+          : "Notes publiées : visibles par les élèves et l'administration."
+      );
     } catch (error) {
       setErreur(error.message);
     } finally {
@@ -318,6 +272,8 @@ const selectionnerEvaluation = (cle) => {
               (p) => String(p.id) === e.target.value
             );
             setPeriode(e.target.value);
+            setIntitule("");
+            setNotes({});
             setDateEvaluation(nouvellePeriode?.debut || "");
           }}
         >
@@ -338,28 +294,13 @@ const selectionnerEvaluation = (cle) => {
 
         <div className="notes-parametres">
           <label>
-  Choisir une évaluation
-  <select
-    value={evaluationSelectionnee}
-    onChange={(e) => selectionnerEvaluation(e.target.value)}
-  >
-    <option value="">Nouvelle évaluation</option>
-
-    {evaluationsExistantes.map((evaluation) => (
-      <option key={evaluation.cle} value={evaluation.cle}>
-        {evaluation.intitule} — {evaluation.date}
-      </option>
-    ))}
-  </select>
-</label>
-          <label>
             Intitulé de l'évaluation
-            <input
-              type="text"
-              value={intitule}
-              onChange={(e) => setIntitule(e.target.value)}
-              placeholder="Ex. Devoir surveillé 1"
-            />
+            <select value={intitule} onChange={(e) => choisirType(e.target.value)}>
+              <option value="">Choisir</option>
+              <option value="Évaluation">Évaluation</option>
+              <option value="Devoir">Devoir</option>
+              <option value="Composition">Composition</option>
+            </select>
           </label>
 
           <label>

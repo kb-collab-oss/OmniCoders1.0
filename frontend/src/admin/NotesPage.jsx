@@ -83,13 +83,14 @@ export default function NotesPage() {
                               <td>{m.libelle}</td>
                               <td>{nombre(m.coefficient)}</td>
                               <td>{eleve.notes.filter((n) => n.matiere_id === m.matiere_id).map(noteTexte).join(' · ')}</td>
-                              <td>{nombre(m.moyenne)}</td>
+                              <td>{m.moyenne === null ? 'incomplète' : nombre(m.moyenne)}</td>
                             </tr>
                           ))}
                         </tbody>
                       </table>
                     </div>
-                    <p><strong>Moyenne générale : {nombre(eleve.moyennes.generale)} / 20</strong></p>
+                    <p><strong>Moyenne générale : {eleve.moyennes.generale === null ? 'incomplète' : `${nombre(eleve.moyennes.generale)} / 20`}</strong></p>
+                    {eleve.annuelle != null && <p><strong>Moyenne annuelle : {nombre(eleve.annuelle)} / 20</strong></p>}
                     <button type="button" className="btn btn-primary" onClick={() => bulletin(eleve)}>
                       Télécharger le bulletin (PDF)
                     </button>

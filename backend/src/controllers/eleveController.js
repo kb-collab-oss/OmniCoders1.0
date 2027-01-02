@@ -1,8 +1,8 @@
 const pool = require('../config/db');
-const { calculerMoyennes } = require('../services/moyennes');
+const { calculerMoyennes, moyenneAnnuelle } = require('../services/moyennes');
 const logger = require('../config/logger');
 const { persistAudit } = require('../middleware/audit');
-const { ecrireBulletin } = require('../services/bulletin');
+const { ecrireBulletin, completerBulletin } = require('../services/bulletin');
 
 const JOURS = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'];
 
@@ -116,6 +116,32 @@ async function lireNotesPubliees(eleveId, periodeId) {
   return result.rows;
 }
 
+// Les notes d'évaluation comptent dans les moyennes mais ne sont pas montrées à l'élève.
+const visibleEleve = (n) => n.type !== 'evaluation';
+
+// Contenu du bulletin. La moyenne annuelle n'apparaît qu'au 3e trimestre,
+// une fois les trois bulletins publiés.
+async function donneesBulletin(eleve, periodes, periode) {
+  const lignes = await lireNotesPubliees(eleve.id, periode.id);
+  let annuelle = null;
+  if (periodes[2]?.id === periode.id) {
+    const generales = [];
+    for (const p of periodes.slice(0, 3)) {
+      if (!(await bulletinPublie(eleve.classe_id, p.id))) break;
+      generales.push(calculerMoyennes(await lireNotesPubliees(eleve.id, p.id)).generale);
+    }
+    annuelle = moyenneAnnuelle(generales);
+  }
+  const details = await completerBulletin(pool, {
+    eleveId: eleve.id,
+    classeId: eleve.classe_id,
+    periodeId: periode.id,
+    notes: lignes,
+    moyennes: calculerMoyennes(lignes),
+  });
+  return { details, annuelle };
+}
+
 const formaterNote = (n) => ({
   id: n.id,
   intitule: n.intitule,
@@ -145,7 +171,7 @@ async function notes(req, res, next) {
     res.json({
       periodes: periodes.map(({ id, nom, debut, fin }) => ({ id, nom, debut, fin })),
       periode: { id: periode.id, nom: periode.nom },
-      notes: lignes.map(formaterNote),
+      notes: lignes.filter(visibleEleve).map(formaterNote),
       bulletinDisponible: await bulletinPublie(req.eleve.classe_id, periode.id),
     });
   } catch (err) {
@@ -166,7 +192,7 @@ async function bulletin(req, res, next) {
       return res.status(403).json({ error: "Le bulletin n'est pas encore publié par l'administration." });
     }
 
-    const lignes = await lireNotesPubliees(req.eleve.id, periode.id);
+    const { details, annuelle } = await donneesBulletin(req.eleve, periodes, periode);
     const etablissement = (
       await pool.query('SELECT nom, adresse FROM etablissement WHERE id = $1', [req.eleve.etablissement_id])
     ).rows[0];
@@ -181,12 +207,38 @@ async function bulletin(req, res, next) {
       eleve: req.eleve,
       classe: req.eleve.classe_id ? { nom: req.eleve.classe_nom, annee_scolaire: req.eleve.annee_scolaire } : null,
       periode,
-      notes: lignes.map(formaterNote),
-      moyennes: calculerMoyennes(lignes),
+      details,
+      annuelle,
     });
   } catch (err) {
     logger.error('bulletin_failed', { error: err.message });
     if (res.headersSent) return res.end();
+    return next(err);
+  }
+}
+
+// GET /api/me/bulletin?periode_id= : bulletin affiché à l'écran
+async function bulletinEcran(req, res, next) {
+  try {
+    const periodes = await lirePeriodes(req.eleve.etablissement_id);
+    const choix = choisirPeriode(periodes, req.query.periode_id);
+    if (choix.invalide || !choix.periode) return res.status(400).json({ error: 'Période invalide' });
+    const { periode } = choix;
+    if (!(await bulletinPublie(req.eleve.classe_id, periode.id))) {
+      return res.status(403).json({ error: "Le bulletin n'est pas encore publié par l'administration." });
+    }
+    const { details, annuelle } = await donneesBulletin(req.eleve, periodes, periode);
+    return res.json({ periode: { id: periode.id, nom: periode.nom },
+      ...details,
+      annuelle,
+      etablissement: (
+        await pool.query('SELECT nom FROM etablissement WHERE id = $1', [req.eleve.etablissement_id])
+      ).rows[0]?.nom,
+      eleve: { nom: req.eleve.nom, prenom: req.eleve.prenom, matricule: req.eleve.matricule },
+      classe: { nom: req.eleve.classe_nom, annee_scolaire: req.eleve.annee_scolaire },
+    });
+  } catch (err) {
+    logger.error('bulletin_failed', { error: err.message });
     return next(err);
   }
 }
@@ -301,4 +353,4 @@ async function autorisations(req, res, next) {
   }
 }
 
-module.exports = { profil, notes, notesParId, bulletin, emploiDuTemps, devoirs, absences, vieScolaire, autorisations };
+module.exports = { profil, notes, notesParId, bulletin, bulletinEcran, emploiDuTemps, devoirs, absences, vieScolaire, autorisations };

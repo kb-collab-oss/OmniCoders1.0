@@ -76,13 +76,13 @@ test("ÉLÈVE : profil complet (identité, classe, responsables), sans donnée s
   expect(JSON.stringify(p)).not.toMatch(/mot_de_passe|hash|telephone/i);
 });
 
-test("ÉLÈVE : notes publiées + moyennes, jamais une note non publiée", async () => {
+test("ÉLÈVE : notes publiées sans moyennes, jamais une note non publiée", async () => {
   const res = await get("/me/notes");
   expect(res.status).toBe(200);
   const data = await res.json();
   expect(data.notes.length).toBeGreaterThan(0);
   expect(data.notes.some((n) => n.intitule === "Contrôle 2")).toBe(false); // non publiée
-  expect(data.moyennes.generale).not.toBeNull();
+  expect(data.moyennes).toBeUndefined();
 });
 
 test("ÉLÈVE : emploi du temps, devoirs et absences", async () => {
@@ -105,6 +105,12 @@ test("ÉLÈVE : ses autorisations, jamais celles d'un autre élève", async () =
   const titres = (await (await get("/me/autorisations")).json()).map((a) => a.titre);
   expect(titres.some((t) => t.includes("Droit"))).toBe(true);
   expect(titres.some((t) => t.includes("piscine"))).toBe(false); // autorisation destinée à Lina
+});
+
+test("ÉLÈVE : bulletin publié consultable à l'écran", async () => {
+  const res = await get("/me/bulletin");
+  expect(res.status).toBe(200);
+  expect((await res.json()).matieres.length).toBeGreaterThan(0);
 });
 
 test("ÉLÈVE : bulletin en PDF", async () => {
