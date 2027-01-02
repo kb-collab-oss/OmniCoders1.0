@@ -6,7 +6,8 @@
 const AGE_ELEVE_MIN = 5;
 const AGE_ELEVE_MAX = 20;
 const AGE_ADULTE_MIN = 18; // parent, enseignant, administration
-const AGE_MAX = 100; // garde-fou contre les fautes de frappe (ex. année 1900)
+const AGE_MAX = 100; // maximum pour un parent
+const AGE_PERSONNEL_MAX = 65; // enseignant et administration
 
 const ROLE_LIBELLE = {
   parent: 'parent',
@@ -61,7 +62,8 @@ function validerDemande({ role_demande, date_naissance, telephone, specialites }
         error: `Un ${ROLE_LIBELLE[role_demande] || 'utilisateur'} doit avoir au moins ${AGE_ADULTE_MIN} ans (âge calculé : ${age} ans)`,
       };
     }
-    if (age > AGE_MAX) return { error: `Date de naissance invalide (âge supérieur à ${AGE_MAX} ans)` };
+    const ageMax = role_demande === 'parent' ? AGE_MAX : AGE_PERSONNEL_MAX;
+    if (age > ageMax) return { error: `Date de naissance invalide (âge supérieur à ${ageMax} ans)` };
   }
 
   // --- Téléphone : obligatoire sauf pour l'élève (facultatif), format contrôlé s'il est fourni
@@ -97,4 +99,5 @@ module.exports = {
   AGE_ELEVE_MAX,
   AGE_ADULTE_MIN,
   AGE_MAX,
+  AGE_PERSONNEL_MAX,
 };

@@ -30,6 +30,15 @@ const SPECIALITES_COMMUNES = [
 const REGEX_NOM = /^[A-Za-zÀ-ÖØ-öø-ÿ' -]{2,50}$/;
 // Email standard
 const REGEX_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+// Même liste que backend/src/utils/emailDomaine.js
+const DOMAINES_AUTORISES = [
+  'gmail.com', 'gmail.fr',
+  'outlook.com', 'outlook.fr',
+  'hotmail.com', 'hotmail.fr',
+  'live.com', 'live.fr',
+  'yahoo.com', 'yahoo.fr',
+  'icloud.com',
+];
 // Mobile algérien : 0[5-7] + 8 chiffres = 10 chiffres
 const REGEX_TEL_DZ = /^0[567]\d{8}$/;
 
@@ -42,7 +51,8 @@ function estNomValide(nom) {
 }
 
 function estEmailValide(email) {
-  return typeof email === 'string' && REGEX_EMAIL.test(email.trim());
+  if (typeof email !== 'string' || !REGEX_EMAIL.test(email.trim())) return false;
+  return DOMAINES_AUTORISES.includes(email.trim().toLowerCase().split('@')[1]);
 }
 
 function estTelAlgerienValide(tel) {
@@ -52,7 +62,9 @@ function estTelAlgerienValide(tel) {
 // Mêmes tranches d'âge que backend/src/utils/demandeValidation.js
 const AGES = {
   eleve: { min: 5, max: 20 },
-  adulte: { min: 18, max: 100 },
+  parent: { min: 18, max: 100 },
+  enseignant: { min: 18, max: 65 },
+  administration: { min: 18, max: 65 },
 };
 
 // Retourne null si valide, sinon message d'erreur
@@ -140,17 +152,17 @@ export default function RequestAccount({ onBack }) {
     if (!form.etablissement_code) e.etablissement_code = 'Sélectionnez un établissement';
     if (!estNomValide(form.nom)) e.nom = 'Nom invalide (2-50 lettres, sans chiffres)';
     if (!estNomValide(form.prenom)) e.prenom = 'Prénom invalide (2-50 lettres, sans chiffres)';
-    if (!estEmailValide(form.email)) e.email = "Format d'email invalide";
+    if (!estEmailValide(form.email)) e.email = "Utilisez une adresse Gmail, Outlook, Hotmail, Live, Yahoo ou iCloud";
 
-    if (form.password) {
-      const p = form.password;
-      if (p.length < 8 || !/[a-zA-Z]/.test(p) || !/[0-9]/.test(p)) {
-        e.password = 'Mot de passe : 8+ caractères, 1 lettre et 1 chiffre minimum';
-      }
+    const p = form.password;
+    if (!p) {
+      e.password = 'Le mot de passe est obligatoire';
+    } else if (p.length < 8 || !/[a-zA-Z]/.test(p) || !/[0-9]/.test(p)) {
+      e.password = 'Mot de passe : 8+ caractères, 1 lettre et 1 chiffre minimum';
     }
 
     const estEleve = form.role_demande === 'eleve';
-    const { min, max } = estEleve ? AGES.eleve : AGES.adulte;
+    const { min, max } = AGES[form.role_demande];
     const dateErr = verifierDateNaissance(form.date_naissance, min, max);
     if (dateErr) e.date_naissance = dateErr;
 
@@ -185,7 +197,7 @@ export default function RequestAccount({ onBack }) {
         role_demande: form.role_demande,
       };
 
-      if (form.password) payload.password = form.password;
+      payload.password = form.password;
 
       payload.date_naissance = form.date_naissance;
       if (form.telephone.trim()) payload.telephone = normaliserTel(form.telephone);
@@ -239,7 +251,7 @@ export default function RequestAccount({ onBack }) {
 
   const isEnseignant = form.role_demande === 'enseignant';
   const isEleve = form.role_demande === 'eleve';
-  const ages = isEleve ? AGES.eleve : AGES.adulte;
+  const ages = AGES[form.role_demande];
 
   return (
     <div className="auth-split-page">
@@ -316,9 +328,7 @@ export default function RequestAccount({ onBack }) {
             onChange={(v) => setForm({ ...form, password: v })} error={errors.password} />
 
           <Field icon={<FaBirthdayCake />}
-            label={isEleve
-              ? `Date de naissance (${ages.min} à ${ages.max} ans)`
-              : `Date de naissance (${ages.min} ans minimum)`}
+            label={`Date de naissance (${ages.min} à ${ages.max} ans)`}
             type="date" value={form.date_naissance}
             onChange={(v) => setForm({ ...form, date_naissance: v })}
             error={errors.date_naissance} />

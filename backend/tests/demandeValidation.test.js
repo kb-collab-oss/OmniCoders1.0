@@ -18,6 +18,13 @@ describe('Règles des demandes de compte', () => {
     expect(erreur({ role_demande: role, date_naissance: '1980-05-01' })).toMatch(/Téléphone obligatoire/);
   });
 
+  test('âge maximum : 65 ans pour enseignant et administration, 100 pour parent', () => {
+    const ne = { date_naissance: '1957-05-01', telephone: '0550112233' }; // 69 ans
+    expect(erreur({ role_demande: 'enseignant', ...ne })).toMatch(/65 ans/);
+    expect(erreur({ role_demande: 'administration', ...ne })).toMatch(/65 ans/);
+    expect(erreur({ role_demande: 'parent', ...ne })).toBeUndefined();
+  });
+
   test("les spécialités sont réservées à l'enseignant", () => {
     expect(erreur({ role_demande: 'parent', ...adulte, specialites: 'Maths' })).toMatch(/enseignants/);
     expect(erreur({ role_demande: 'enseignant', ...adulte, specialites: 'Maths' })).toBeUndefined();

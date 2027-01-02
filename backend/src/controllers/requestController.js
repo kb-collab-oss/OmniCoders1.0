@@ -3,6 +3,7 @@ const bcrypt = require('bcrypt');
 const crypto = require('crypto');
 const logger = require('../config/logger');
 const { validerDemande } = require('../utils/demandeValidation');
+const { emailAccepte } = require('../utils/emailDomaine');
 
 const ROLES_DEMANDE = ['eleve', 'parent', 'enseignant', 'administration'];
 const STATUTS_VALIDES = ['en_attente', 'approuvee', 'refusee'];
@@ -38,19 +39,18 @@ async function createRequest(req, res) {
   if (!ROLES_DEMANDE.includes(role_demande)) {
     return res.status(400).json({ error: 'role_demande invalide' });
   }
-  if (typeof email !== 'string' || !email.includes('@')) {
-    return res.status(400).json({ error: 'Email invalide' });
+  if (!(await emailAccepte(email))) {
+    return res.status(400).json({ error: "Email invalide ou domaine inexistant" });
   }
 
   if (photo_url !== undefined && photo_url !== null && typeof photo_url !== 'string') {
     return res.status(400).json({ error: 'URL photo invalide' });
   }
 
-  // Mot de passe optionnel : validé ici, haché après les autres contrôles.
-  const aUnMotDePasse = password !== undefined && password !== null && password !== '';
-  if (aUnMotDePasse && !validatePassword(password)) {
+  // Mot de passe obligatoire
+  if (!validatePassword(password)) {
     return res.status(400).json({
-      error: 'Mot de passe invalide (8+ caractères, 1 lettre, 1 chiffre)',
+      error: 'Mot de passe invalide ou manquant (8+ caractères, 1 lettre, 1 chiffre)',
     });
   }
 
@@ -60,7 +60,7 @@ async function createRequest(req, res) {
     return res.status(400).json({ error: regles.error });
   }
 
-  const motDePasseHash = aUnMotDePasse ? await bcrypt.hash(password, 10) : null;
+  const motDePasseHash = await bcrypt.hash(password, 10);
 
   try {
     const etabRes = await pool.query(
