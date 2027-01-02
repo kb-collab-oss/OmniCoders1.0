@@ -185,3 +185,21 @@ export async function marquerMessageLu(messageId, token) {
     token
   );
 }
+
+// Publier une note : elle devient visible par l'élève et l'administration
+export async function publierNote(classeId, noteId, token) {
+  return requeteAPI(
+    `/enseignant/classes/${classeId}/notes/${noteId}/publier`,
+    { method: "PUT" },
+    token
+  );
+}
+
+// Emploi du temps complet d'une classe
+export async function obtenirEmploiDuTemps(classeId, token) {
+  return requeteAPI(
+    `/enseignant/classes/${classeId}/emploi-du-temps`,
+    { method: "GET" },
+    token
+  );
+}

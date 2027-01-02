@@ -5,12 +5,14 @@ import {
   SquareCheckBig,
   BookOpen,
   MessageSquare,
+  CalendarDays,
 } from "lucide-react";
 
 const menu = [
   { id: "notes", label: "Saisie de notes", icon: PenLine },
   { id: "absences", label: "Absences", icon: SquareCheckBig },
   { id: "devoirs", label: "Devoirs", icon: BookOpen },
+  { id: "edt", label: "Emploi du temps", icon: CalendarDays },
   { id: "chat", label: "Messagerie", icon: MessageSquare },
 ];
 
