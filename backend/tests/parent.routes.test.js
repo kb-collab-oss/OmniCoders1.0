@@ -6,6 +6,7 @@ jest.mock('../src/middleware/audit', () => ({
     auditMiddleware._auditOptions = options;
     return auditMiddleware;
   }),
+  persistAudit: jest.fn().mockResolvedValue(undefined),
 }));
 jest.mock('../src/config/db', () => {
   const mockClient = {
@@ -1161,6 +1162,16 @@ describe('Upload et consultation des pièces justificatives (multer)', () => {
     expect(res.headers['x-content-type-options']).toBe('nosniff');
     expect(res.headers['content-disposition']).toMatch(
       /^attachment; filename="sample-justificatif\.pdf"$/
+    );
+
+    const { persistAudit } = require('../src/middleware/audit');
+    expect(persistAudit).toHaveBeenCalledWith(
+      expect.anything(),
+      200,
+      'READ_JUSTIFICATIF_ABSENCE',
+      'absence',
+      40,
+      { piece_jointe: fileName }
     );
   });
 

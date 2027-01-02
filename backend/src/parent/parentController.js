@@ -1,6 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const pool = require('../config/db');
+const { persistAudit } = require('../middleware/audit');
 const { parsePositiveInt, handleDbError } = require('./parentAccess');
 const {
   getJustificatifsDir,
@@ -216,6 +217,11 @@ async function getJustificatifAbsence(req, res) {
     const ext = path.extname(safeName).toLowerCase();
     const contentType = MIME_BY_EXT[ext] || 'application/octet-stream';
     const asciiSafeName = safeName.replace(/[^a-zA-Z0-9._-]/g, '_') || 'justificatif';
+
+    // Pas de res.json en cas de succès (envoi de fichier) : l'audit est écrit explicitement.
+    await persistAudit(req, 200, 'READ_JUSTIFICATIF_ABSENCE', 'absence', absenceId, {
+      piece_jointe: safeName,
+    });
 
     res.setHeader('Cache-Control', 'private, no-store, no-cache, must-revalidate');
     res.setHeader('Pragma', 'no-cache');
