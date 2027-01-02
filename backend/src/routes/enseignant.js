@@ -9,6 +9,9 @@ const { auditAccess } = require('../middleware/audit');
 
 // Types d'évaluation autorisés pour les notes.
 const TYPES_AUTORISES = [
+  'evaluation',
+  'composition',
+  'devoir',
   'controle',
   'examen',
   'devoir_maison',
@@ -2252,4 +2255,55 @@ router.get('/messages/contacts', ...protection, async (req, res) => {
     return repondreErreurServeur(res, err, 'Erreur lors de la récupération des contacts');
   }
 });
+// GET /api/enseignant/classes/:classeId/emploi-du-temps
+// Emploi du temps complet d'une classe affectée, tel que saisi par l'administration.
+router.get('/classes/:classeId/emploi-du-temps', ...protection, async (req, res) => {
+  const { classeId } = req.params;
+
+  if (!/^\d+$/.test(classeId)) {
+    return res.status(400).json({ error: 'Identifiant de classe invalide' });
+  }
+
+  try {
+    const autorisation = await pool.query(
+      `SELECT c.id
+       FROM classe c
+       JOIN affectation a
+         ON a.classe_id = c.id
+        AND a.annee_scolaire = c.annee_scolaire
+       WHERE a.enseignant_id = $1
+         AND c.id = $2
+         AND c.etablissement_id = $3
+       LIMIT 1`,
+      [req.enseignant.id, Number(classeId), req.enseignant.etablissement_id]
+    );
+
+    if (autorisation.rows.length === 0) {
+      return res.status(403).json({ error: 'Accès non autorisé à cette classe' });
+    }
+
+    const result = await pool.query(
+      `SELECT
+         s.id,
+         s.jour,
+         to_char(s.heure_debut, 'HH24:MI') AS debut,
+         to_char(s.heure_fin, 'HH24:MI') AS fin,
+         m.libelle AS matiere,
+         t.prenom || ' ' || t.nom AS enseignant,
+         s.salle
+       FROM emploi_du_temps s
+       JOIN matiere m ON m.id = s.matiere_id
+       JOIN enseignant t ON t.id = s.enseignant_id
+       WHERE s.classe_id = $1
+       ORDER BY s.heure_debut`,
+      [Number(classeId)]
+    );
+
+    return res.status(200).json({ emploiDuTemps: result.rows });
+  } catch (err) {
+    logger.error('Erreur emploi du temps classe :', { error: err.message, code: err.code });
+    return repondreErreurServeur(res, err, 'Erreur lors de la consultation de l’emploi du temps');
+  }
+});
+
 module.exports = router;

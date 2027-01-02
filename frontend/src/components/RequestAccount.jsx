@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import {
-  FaUserPlus, FaEnvelope, FaUser, FaIdCard, FaLock,
+  FaUserPlus, FaEnvelope, FaUser, FaLock,
   FaPhone, FaBirthdayCake, FaBook, FaPlus, FaTimes,
 } from 'react-icons/fa';
 import toast from 'react-hot-toast';
@@ -30,6 +30,15 @@ const SPECIALITES_COMMUNES = [
 const REGEX_NOM = /^[A-Za-zÀ-ÖØ-öø-ÿ' -]{2,50}$/;
 // Email standard
 const REGEX_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+// Même liste que backend/src/utils/emailDomaine.js
+const DOMAINES_AUTORISES = [
+  'gmail.com', 'gmail.fr',
+  'outlook.com', 'outlook.fr',
+  'hotmail.com', 'hotmail.fr',
+  'live.com', 'live.fr',
+  'yahoo.com', 'yahoo.fr',
+  'icloud.com',
+];
 // Mobile algérien : 0[5-7] + 8 chiffres = 10 chiffres
 const REGEX_TEL_DZ = /^0[567]\d{8}$/;
 
@@ -42,16 +51,25 @@ function estNomValide(nom) {
 }
 
 function estEmailValide(email) {
-  return typeof email === 'string' && REGEX_EMAIL.test(email.trim());
+  if (typeof email !== 'string' || !REGEX_EMAIL.test(email.trim())) return false;
+  return DOMAINES_AUTORISES.includes(email.trim().toLowerCase().split('@')[1]);
 }
 
 function estTelAlgerienValide(tel) {
   return REGEX_TEL_DZ.test(normaliserTel(tel));
 }
 
+// Mêmes tranches d'âge que backend/src/utils/demandeValidation.js
+const AGES = {
+  eleve: { min: 5, max: 20 },
+  parent: { min: 18, max: 100 },
+  enseignant: { min: 18, max: 65 },
+  administration: { min: 18, max: 65 },
+};
+
 // Retourne null si valide, sinon message d'erreur
-function verifierDateNaissance(dateStr, ageMin = 18, ageMax = 70) {
-  if (!dateStr) return null;
+function verifierDateNaissance(dateStr, ageMin, ageMax) {
+  if (!dateStr) return 'La date de naissance est obligatoire';
   const d = new Date(`${dateStr}T00:00:00Z`);
   if (Number.isNaN(d.getTime())) return 'Date invalide';
 
@@ -134,28 +152,28 @@ export default function RequestAccount({ onBack }) {
     if (!form.etablissement_code) e.etablissement_code = 'Sélectionnez un établissement';
     if (!estNomValide(form.nom)) e.nom = 'Nom invalide (2-50 lettres, sans chiffres)';
     if (!estNomValide(form.prenom)) e.prenom = 'Prénom invalide (2-50 lettres, sans chiffres)';
-    if (!estEmailValide(form.email)) e.email = "Format d'email invalide";
+    if (!estEmailValide(form.email)) e.email = "Utilisez une adresse Gmail, Outlook, Hotmail, Live, Yahoo ou iCloud";
 
-    if (form.password) {
-      const p = form.password;
-      if (p.length < 8 || !/[a-zA-Z]/.test(p) || !/[0-9]/.test(p)) {
-        e.password = 'Mot de passe : 8+ caractères, 1 lettre et 1 chiffre minimum';
-      }
+    const p = form.password;
+    if (!p) {
+      e.password = 'Le mot de passe est obligatoire';
+    } else if (p.length < 8 || !/[a-zA-Z]/.test(p) || !/[0-9]/.test(p)) {
+      e.password = 'Mot de passe : 8+ caractères, 1 lettre et 1 chiffre minimum';
     }
 
-    if (form.role_demande === 'enseignant') {
-      const dateErr = verifierDateNaissance(form.date_naissance, 18, 70);
-      if (dateErr) e.date_naissance = dateErr;
+    const estEleve = form.role_demande === 'eleve';
+    const { min, max } = AGES[form.role_demande];
+    const dateErr = verifierDateNaissance(form.date_naissance, min, max);
+    if (dateErr) e.date_naissance = dateErr;
 
-      if (!form.telephone) {
-        e.telephone = 'Le téléphone est requis pour les enseignants';
-      } else if (!estTelAlgerienValide(form.telephone)) {
-        e.telephone = 'Format algérien attendu (ex. 0550 12 34 56)';
-      }
+    if (!form.telephone.trim()) {
+      if (!estEleve) e.telephone = 'Le téléphone est obligatoire';
+    } else if (!estTelAlgerienValide(form.telephone)) {
+      e.telephone = 'Format algérien attendu (ex. 0550 12 34 56)';
+    }
 
-      if ((form.specialites || []).length === 0) {
-        e.specialites = 'Sélectionnez au moins une spécialité';
-      }
+    if (form.role_demande === 'enseignant' && form.specialites.length === 0) {
+      e.specialites = 'Sélectionnez au moins une spécialité';
     }
 
     setErrors(e);
@@ -179,15 +197,14 @@ export default function RequestAccount({ onBack }) {
         role_demande: form.role_demande,
       };
 
-      if (form.password) payload.password = form.password;
+      payload.password = form.password;
 
-      // Champs enseignant uniquement
+      payload.date_naissance = form.date_naissance;
+      if (form.telephone.trim()) payload.telephone = normaliserTel(form.telephone);
+
+      // Spécialités : enseignant uniquement
       if (form.role_demande === 'enseignant') {
-        if (form.date_naissance) payload.date_naissance = form.date_naissance;
-        if (form.telephone) payload.telephone = normaliserTel(form.telephone);
-        if (form.specialites.length > 0) {
-          payload.specialites = form.specialites.join(', ');
-        }
+        payload.specialites = form.specialites.join(', ');
       }
 
       await api.post('/requests', payload);
@@ -202,40 +219,69 @@ export default function RequestAccount({ onBack }) {
 
   if (success) {
     return (
-      <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'linear-gradient(135deg, #1e1b4b 0%, #312e81 100%)', padding: '20px' }}>
-        <div className="card" style={{ width: '100%', maxWidth: '420px', padding: '40px', textAlign: 'center' }}>
-          <h2 style={{ color: 'var(--primary)', marginBottom: '12px' }}>Demande envoyée ✅</h2>
-          <p style={{ color: 'var(--text-muted)', fontSize: '14px' }}>
-            Un administrateur va examiner votre demande. Vous pourrez vous connecter avec l'email
-            et le mot de passe que vous avez choisis dès qu'elle sera approuvée.
-          </p>
-          <button onClick={onBack} className="btn btn-primary" style={{ marginTop: '20px', justifyContent: 'center' }}>
-            Retour à la connexion
-          </button>
+    <div className="auth-split-page">
+      <div className="auth-left-panel">
+        <div className="auth-circle auth-circle-1" />
+        <div className="auth-circle auth-circle-2" />
+        <div className="auth-circle auth-circle-3" />
+        <button type="button" onClick={onBack} className="auth-brand" style={{ background: 'none', border: 'none', cursor: 'pointer' }}>
+          <span className="auth-brand-icon"><FaUserPlus size={18} /></span>
+          <span>Carnet de correspondance</span>
+        </button>
+        <div className="auth-left-text">
+          <h1>Demande envoyée</h1>
+          <p>Votre demande a bien été transmise.</p>
+        </div>
+        <svg className="auth-wave" viewBox="0 0 1440 180" preserveAspectRatio="none">
+          <path fill="rgba(255,255,255,0.10)" d="M0,80 C320,160 640,0 960,80 C1200,140 1340,100 1440,60 L1440,180 L0,180 Z" />
+          <path fill="rgba(0,10,60,0.35)" d="M0,120 C360,40 720,170 1080,90 C1260,50 1360,90 1440,110 L1440,180 L0,180 Z" />
+        </svg>
+      </div>
+      <div className="auth-right-panel">
+        <div className="auth-form-box">
+          <h2 className="auth-title">Demande envoyée</h2>
+          <p className="auth-subtitle">Un administrateur va examiner votre demande. Vous pourrez vous connecter avec l'email
+            et le mot de passe que vous avez choisis dès qu'elle sera approuvée.</p>
+          <button type="button" onClick={onBack} className="auth-submit-btn">Retour à la connexion</button>
         </div>
       </div>
+    </div>
     );
   }
 
   const isEnseignant = form.role_demande === 'enseignant';
+  const isEleve = form.role_demande === 'eleve';
+  const ages = AGES[form.role_demande];
 
   return (
-    <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'linear-gradient(135deg, #1e1b4b 0%, #312e81 100%)', padding: '20px' }}>
-      <div className="card" style={{ width: '100%', maxWidth: '520px', padding: '40px' }}>
-        <div style={{ textAlign: 'center', marginBottom: '24px' }}>
-          <div style={{ backgroundColor: 'var(--primary)', color: 'white', borderRadius: '12px', width: '56px', height: '56px', display: 'flex', justifyContent: 'center', alignItems: 'center', margin: '0 auto 16px auto' }}>
-            <FaUserPlus size={28} />
-          </div>
-          <h1 style={{ fontSize: '22px', fontWeight: 'bold', color: 'var(--primary)' }}>Demander un compte</h1>
+    <div className="auth-split-page">
+      <div className="auth-left-panel">
+        <div className="auth-circle auth-circle-1" />
+        <div className="auth-circle auth-circle-2" />
+        <div className="auth-circle auth-circle-3" />
+        <button type="button" onClick={onBack} className="auth-brand" style={{ background: 'none', border: 'none', cursor: 'pointer' }}>
+          <span className="auth-brand-icon"><FaUserPlus size={18} /></span>
+          <span>Carnet de correspondance</span>
+        </button>
+        <div className="auth-left-text">
+          <h1>Rejoignez votre établissement</h1>
+          <p>Suivez les notes, les messages et la vie scolaire en un seul endroit.</p>
         </div>
-
-        <form onSubmit={handleSubmit} noValidate style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+        <svg className="auth-wave" viewBox="0 0 1440 180" preserveAspectRatio="none">
+          <path fill="rgba(255,255,255,0.10)" d="M0,80 C320,160 640,0 960,80 C1200,140 1340,100 1440,60 L1440,180 L0,180 Z" />
+          <path fill="rgba(0,10,60,0.35)" d="M0,120 C360,40 720,170 1080,90 C1260,50 1360,90 1440,110 L1440,180 L0,180 Z" />
+        </svg>
+      </div>
+      <div className="auth-right-panel">
+        <div className="auth-form-box">
+          <h2 className="auth-title">Demander un compte</h2>
+          <p className="auth-subtitle">Votre demande sera examinée avant l'activation du compte.</p>
+          <form onSubmit={handleSubmit} noValidate className="auth-form request-form" style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
 
           {/* Établissement : liste déroulante */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
             <label style={{ fontSize: '13px', fontWeight: '600' }}>Établissement</label>
             <div style={{ position: 'relative' }}>
-              <span style={{ position: 'absolute', top: '13px', left: '14px', color: 'var(--text-muted)' }}><FaIdCard /></span>
               <select
                 value={form.etablissement_code}
                 onChange={(e) => setForm({ ...form, etablissement_code: e.target.value })}
@@ -281,24 +327,20 @@ export default function RequestAccount({ onBack }) {
             type="password" value={form.password}
             onChange={(v) => setForm({ ...form, password: v })} error={errors.password} />
 
+          <Field icon={<FaBirthdayCake />}
+            label={`Date de naissance (${ages.min} à ${ages.max} ans)`}
+            type="date" value={form.date_naissance}
+            onChange={(v) => setForm({ ...form, date_naissance: v })}
+            error={errors.date_naissance} />
+
+          <Field icon={<FaPhone />}
+            label={`Téléphone${isEleve ? ' (facultatif)' : ''}, ex. 0550 12 34 56`}
+            type="tel" value={form.telephone}
+            onChange={(v) => setForm({ ...form, telephone: v })}
+            required={!isEleve} error={errors.telephone} />
+
           {isEnseignant && (
             <>
-              <p style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '8px', fontStyle: 'italic' }}>
-                Champs spécifiques enseignant :
-              </p>
-
-              <Field icon={<FaBirthdayCake />}
-                label="Date de naissance (18 ans minimum)"
-                type="date" value={form.date_naissance}
-                onChange={(v) => setForm({ ...form, date_naissance: v })}
-                required={false} error={errors.date_naissance} />
-
-              <Field icon={<FaPhone />}
-                label="Téléphone (format algérien, ex. 0550 12 34 56)"
-                value={form.telephone}
-                onChange={(v) => setForm({ ...form, telephone: v })}
-                error={errors.telephone} />
-
               {/* Spécialités multi-sélection */}
               <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                 <label style={{ fontSize: '13px', fontWeight: '600' }}>Spécialités</label>
@@ -357,8 +399,8 @@ export default function RequestAccount({ onBack }) {
             </>
           )}
 
-          <button type="submit" className="btn btn-primary" disabled={isLoading}
-            style={{ marginTop: '8px', padding: '12px', justifyContent: 'center' }}>
+          <button type="submit" className="auth-submit-btn" disabled={isLoading}
+            >
             {isLoading ? 'Envoi en cours...' : 'Envoyer la demande'}
           </button>
           <button type="button" onClick={onBack}
@@ -366,25 +408,20 @@ export default function RequestAccount({ onBack }) {
             ← Retour à la connexion
           </button>
         </form>
+        </div>
       </div>
     </div>
   );
 }
 
-function Field({ icon, label, type = 'text', value, onChange, required = true, error }) {
+function Field({ label, type = 'text', value, onChange, required = true, error }) {
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-      <label style={{ fontSize: '13px', fontWeight: '600' }}>{label}</label>
-      <div style={{ position: 'relative' }}>
-        <span style={{ position: 'absolute', top: '13px', left: '14px', color: 'var(--text-muted)' }}>{icon}</span>
-        <input type={type} value={value} onChange={(e) => onChange(e.target.value)} required={required}
-          style={{
-            width: '100%', padding: '12px 12px 12px 40px', borderRadius: '8px',
-            border: error ? '1px solid #ef4444' : '1px solid var(--border-color)',
-            fontSize: '14px', outline: 'none',
-          }} />
-      </div>
-      {error && <span style={{ color: '#ef4444', fontSize: '12px' }}>{error}</span>}
+    <div className="auth-field">
+      <label>
+        {label}
+        <input type={type} value={value} onChange={(e) => onChange(e.target.value)} required={required} aria-invalid={Boolean(error)} />
+      </label>
+      {error && <span className="field-msg">{error}</span>}
     </div>
   );
 }

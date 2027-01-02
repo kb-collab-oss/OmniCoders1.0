@@ -60,4 +60,5 @@ function auditAccess({ action, ressource, getResourceId, details } = {}) {
   };
 }
 
-module.exports = { auditAccess };
+module.exports = { auditAccess, persistAudit };
+

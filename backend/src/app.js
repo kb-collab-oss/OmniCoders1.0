@@ -2,13 +2,16 @@ const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
-
+const adminUsersRoutes = require('./routes/admin-users');
 const healthRoutes = require('./routes/health');
 const authRoutes = require('./routes/auth');
 const twoFaRoutes = require('./routes/2fa');
 const adminRequestsRoutes = require('./routes/admin-requests');
+const adminRoutes = require('./routes/admin');
+const elevesRoutes = require('./routes/eleves');
 const requestsRoutes = require('./routes/requests');
 const settingsRoutes = require('./routes/settings');
+const parentRoutes = require('./parent/parent');
 const enseignantRoutes = require('./routes/enseignant');
 const auditLogsRoutes = require('./routes/audit-logs');
 const etablissementsRoutes = require('./routes/etablissements');
@@ -44,17 +47,20 @@ const requestsLimiter = rateLimit({
 
 app.use('/api/auth/login', loginLimiter);
 app.use('/api/requests', requestsLimiter);
-
+app.use('/api/admin-users', adminUsersRoutes);
 app.use('/health', healthRoutes);
 app.use('/api/health', healthRoutes);
 app.use('/api/auth', authRoutes);
 app.use('/api/auth/2fa', twoFaRoutes);
 app.use('/api/admin-requests', adminRequestsRoutes);
+app.use('/api/admin', adminRoutes);
+app.use('/api/eleves', elevesRoutes);
 app.use('/api/audit-logs', auditLogsRoutes);
 app.use('/api/requests', requestsRoutes);
 app.use('/api/etablissements', etablissementsRoutes);
 app.use('/api/me', meRoutes);
 app.use('/api/settings', settingsRoutes);
+app.use('/api/parent', parentRoutes);
 app.use('/api/enseignant', enseignantRoutes);
 
 app.use((req, res) => {

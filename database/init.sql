@@ -9,7 +9,7 @@
 BEGIN;
 
 DROP TABLE IF EXISTS
-  journal_audit, incident_eleve, incident, autorisation_reponse, autorisation,
+  bulletin_publication, journal_audit, incident_eleve, incident, autorisation_reponse, autorisation,
   message_destinataire, message, emploi_du_temps, devoir, absence, note,
   affectation, periode, matiere, parent_eleve, eleve, classe, parent,
   enseignant, demande_compte, parametre_etablissement, utilisateur,
@@ -55,7 +55,8 @@ CREATE TABLE parent (
   utilisateur_id    INT NOT NULL UNIQUE REFERENCES utilisateur(id),
   nom               TEXT NOT NULL,
   prenom            TEXT NOT NULL,
-  telephone         TEXT
+  telephone         TEXT,
+  date_naissance    DATE
 );
 
 CREATE TABLE classe (
@@ -76,6 +77,7 @@ CREATE TABLE eleve (
   nom               TEXT NOT NULL,
   prenom            TEXT NOT NULL,
   date_naissance    DATE,
+  telephone         TEXT,
   matricule         TEXT NOT NULL,
   statut            TEXT NOT NULL DEFAULT 'actif' CHECK (statut IN ('actif','sorti','archive')),
   UNIQUE (etablissement_id, matricule)
@@ -111,6 +113,14 @@ CREATE TABLE periode (
   fin               DATE NOT NULL,
   verrouillee       BOOLEAN NOT NULL DEFAULT FALSE,
   CHECK (fin > debut)
+);
+
+CREATE TABLE bulletin_publication (
+  classe_id   INT NOT NULL REFERENCES classe(id),
+  periode_id  INT NOT NULL REFERENCES periode(id),
+  publie_le   TIMESTAMPTZ NOT NULL DEFAULT now(),
+  publie_par  INT REFERENCES utilisateur(id),
+  PRIMARY KEY (classe_id, periode_id)
 );
 
 CREATE TABLE affectation (
