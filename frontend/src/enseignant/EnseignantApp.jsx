@@ -6,6 +6,7 @@ import Notes from "../components/notes";
 import Absences from "../components/absences";
 import Devoirs from "../components/devoirs";
 import Chat from "../components/chat";
+import EmploiDuTemps from "../components/emploiDuTemps";
 import Toast from "../components/Toast";
 import {
   obtenirProfil,
@@ -306,6 +307,7 @@ devoirs: (
     token={session.token}
   />
 ),
+    edt: <EmploiDuTemps classe={classe} token={session.token} />,
     chat: (
       <Chat
         classe={classe}

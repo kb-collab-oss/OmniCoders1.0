@@ -12,6 +12,7 @@ import JustificatifsPage from './JustificatifsPage';
 import CirculairesPage from './CirculairesPage';
 import AutorisationsPage from './AutorisationsPage';
 import SanctionsPage from './SanctionsPage';
+import NotesPage from './NotesPage';
 
 // La session vient de l'application de l'équipe (connexion gérée dans App.jsx) : ce contexte ne fournit donc
 // que ce dont l'administration a besoin (user, logout), sans login ni register.
@@ -35,6 +36,7 @@ export default function AdminApp({ user, onLogout }) {
             <Route path="circulaires" element={<CirculairesPage />} />
             <Route path="autorisations" element={<AutorisationsPage />} />
             <Route path="sanctions" element={<SanctionsPage />} />
+            <Route path="notes" element={<NotesPage />} />
           </Route>
           <Route path="*" element={<Navigate to="/admin" replace />} />
         </Routes>

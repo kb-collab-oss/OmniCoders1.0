@@ -119,3 +119,6 @@ export const updateLink = (eleveId, parentId, payload) => call(() => api.patch(`
 export const listMatieres = () => call(() => api.get('/admin/matieres'));
 export const createMatiere = (payload) => call(() => api.post('/admin/matieres', payload));
 export const updateMatiere = (id, payload) => call(() => api.patch(`/admin/matieres/${id}`, payload));
+
+// Notes publiées par les enseignants
+export const listNotesPubliees = (classeId) => call(() => api.get('/admin/notes', { params: { classeId } }));

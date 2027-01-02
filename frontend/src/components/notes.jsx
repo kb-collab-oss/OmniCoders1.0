@@ -4,6 +4,7 @@ import {
   obtenirNotes,
   ajouterNote,
   modifierNote,
+  publierNote,
 } from "../services/api";
 import Banniere from "./Banniere";
 import Avatar from "./Avatar";
@@ -230,6 +231,61 @@ const selectionnerEvaluation = (cle) => {
     }
   };
 
+  // Notes enregistrées de l'évaluation affichée
+  const notesEvaluationCourante = notesExistantes.filter(
+    (n) =>
+      Number(n.matiere_id) === Number(matiere) &&
+      n.intitule === intitule.trim() &&
+      n.date_evaluation?.split("T")[0] === dateEvaluation
+  );
+  const aPublier = notesEvaluationCourante.filter((n) => !n.publiee);
+
+  // Publier les notes : visibles ensuite par les élèves et l'administration
+  const publier = async () => {
+    setMessage("");
+    setErreur("");
+
+    const modifiee = eleves.some((e) => {
+      const saisie = notes[e.id];
+      if (saisie === undefined || saisie === "") return false;
+      const enregistree = notesEvaluationCourante.find(
+        (n) => Number(n.eleve_id) === Number(e.id)
+      );
+      return !enregistree || Number(enregistree.valeur) !== Number(saisie);
+    });
+
+    if (modifiee) {
+      setErreur("Enregistrez vos modifications avant de publier.");
+      return;
+    }
+
+    if (
+      !window.confirm(
+        `Publier ${aPublier.length} note(s) ? Elles ne seront plus modifiables.`
+      )
+    ) {
+      return;
+    }
+
+    setChargement(true);
+    try {
+      for (const note of aPublier) {
+        await publierNote(classe.id, note.note_id, token);
+      }
+      setMessage("Notes publiées : visibles par les élèves et l'administration.");
+    } catch (error) {
+      setErreur(error.message);
+    } finally {
+      try {
+        const resultat = await obtenirNotes(classe.id, periode, token);
+        setNotesExistantes(resultat.notes || []);
+      } catch (error) {
+        setErreur(error.message);
+      }
+      setChargement(false);
+    }
+  };
+
   return (
     <section>
       <Banniere
@@ -360,6 +416,15 @@ const selectionnerEvaluation = (cle) => {
             disabled={chargement}
           >
             {chargement ? "Enregistrement..." : "Enregistrer les notes"}
+          </button>
+          <button
+            className="btn-degrade"
+            onClick={publier}
+            disabled={chargement || aPublier.length === 0}
+          >
+            {notesEvaluationCourante.length > 0 && aPublier.length === 0
+              ? "Notes publiées"
+              : "Publier les notes"}
           </button>
         </div>
       </div>
