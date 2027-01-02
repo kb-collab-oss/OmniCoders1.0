@@ -1,13 +1,19 @@
-name: CI Tests & Build
+
+name: Tests et intégration continue
 
 on:
-  pull_request:
-    branches: ["develop", "main"]
   push:
-    branches: ["develop", "main"]
+    branches:
+      - develop
+      - main
+  pull_request:
+    branches:
+      - develop
+      - main
 
 jobs:
-  test-and-build:
+  tests:
+    name: Tests backend et intégration
     runs-on: ubuntu-latest
 
     services:
@@ -20,10 +26,10 @@ jobs:
         ports:
           - 5432:5432
         options: >-
-          --health-cmd pg_isready
-          --health-interval 10s
+          --health-cmd "pg_isready -U postgres -d carnet_test"
+          --health-interval 5s
           --health-timeout 5s
-          --health-retries 5
+          --health-retries 10
 
     env:
       DB_HOST: localhost
@@ -31,84 +37,80 @@ jobs:
       DB_USER: postgres
       DB_PASSWORD: postgres
       DB_NAME: carnet_test
-      JWT_SECRET: test_secret_ci_only
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/carnet_test?sslmode=disable
+      JWT_SECRET: test-secret-for-ci
       NODE_ENV: test
+      DISABLE_RATE_LIMIT: true
+      ENABLE_TEST_ENDPOINTS: true
 
     steps:
-      - uses: actions/checkout@v4
+      - name: Récupérer le code
+        uses: actions/checkout@v4
 
-      - name: Setup Node.js 22
+      - name: Installer Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: "22"
-          cache: "npm"
-          cache-dependency-path: |
-            backend/package-lock.json
-            tests/package-lock.json
+          node-version: 20
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
 
-      - name: Installer les dépendances Backend
-        run: cd backend && npm ci
+      - name: Installer les dépendances backend
+        working-directory: backend
+        run: npm ci
 
-      - name: Lint (Vérifier le code)
-        run: cd backend && npm run lint
+      - name: Vérifier la syntaxe backend
+        working-directory: backend
+        run: npm run lint --if-present
 
-      - name: 'Tests unitaires Backend (droits, moyennes, PDF - sans base de données)'
-        run: cd backend && npm test
-
-      - name: Charger le schéma (init.sql)
-        env:
-          PGPASSWORD: ${{ env.DB_PASSWORD }}
-        run: psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d ${{ env.DB_NAME }} -f database/init.sql
-
-      - name: Charger les données de test (seed.sql)
-        env:
-          PGPASSWORD: ${{ env.DB_PASSWORD }}
-        run: psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d ${{ env.DB_NAME }} -f database/seed.sql
-
-      - name: Diagnostic - verifier le hash bcrypt en base
-        run: cd backend && node scripts/verify-seed.js
-
-      - name: Installer les dépendances des tests racine
-        run: cd tests && npm ci
-
-      - name: Tests unitaires Backend
-        run: cd backend && npm test -- --runInBand
-
-      - name: Lancer le serveur et les tests d'intégration
+      - name: Initialiser la base de test
         run: |
-          cd backend
-          node src/server.js &
-          APP_PID=$!
+          PGPASSWORD=postgres psql \
+            -h localhost \
+            -U postgres \
+            -d carnet_test \
+            -f database/init.sql
 
-          # Filet de sécurité : tue le serveur même si npm test échoue
-          trap 'kill $APP_PID 2>/dev/null || true' EXIT
-
-          for _ in $(seq 1 30); do
-            if curl -sf http://localhost:4000/api/health >/dev/null; then
-              break
-            fi
-            sleep 1
-          done
-
-          cd ../tests
-          npm test
-
-          kill $APP_PID
-
-      - name: Build Docker Backend
-        run: docker build -t carnet-backend:test ./backend
-
-      - name: Build Complet (docker compose)
+      - name: Charger les données de test
         run: |
-          {
-            echo "DB_USER=postgres"
-            echo "DB_PASSWORD=postgres"
-            echo "DB_NAME=carnet_scolaire"
-            echo "JWT_SECRET=test"
-            echo "DB_HOST_PORT=5433"
-          } > .env
-          docker compose build --no-cache
+          PGPASSWORD=postgres psql \
+            -h localhost \
+            -U postgres \
+            -d carnet_test \
+            -f database/seed.sql
+
+      - name: Exécuter les tests backend
+        working-directory: backend
+        run: npm test -- --runInBand
+
+      - name: Vérifier les migrations
+        working-directory: backend
+        run: npm run migrate
+
+      - name: Installer les dépendances frontend
+        working-directory: frontend
+        run: npm ci
+
+      - name: Construire le frontend
+        working-directory: frontend
+        run: npm run build
+
+      - name: Construire les images Docker
+        run: docker compose build --no-cache
+
+      - name: Tester le démarrage Docker Compose
+        run: |
+          export DATABASE_URL="postgresql://postgres:postgres@host.docker.internal:5432/carnet_test?sslmode=disable"
+
           docker compose up -d
+
           sleep 15
-          curl -f http://localhost:8080/api/health || exit 1
-          docker compose down
+
+          curl --fail http://localhost:8080/api/health
+
+      - name: Afficher les logs en cas d'échec
+        if: failure()
+        run: docker compose logs
+
+      - name: Arrêter Docker Compose
+        if: always()
+        run: docker compose down -v

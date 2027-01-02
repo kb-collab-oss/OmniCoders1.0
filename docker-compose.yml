@@ -1,43 +1,20 @@
-services:
-  db:
-    image: postgres:16-alpine
-    restart: unless-stopped
-    environment:
-      POSTGRES_USER: ${DB_USER:-postgres}
-      POSTGRES_PASSWORD: ${DB_PASSWORD}
-      POSTGRES_DB: ${DB_NAME:-carnet_scolaire}
-    ports:
-      # Utilise DB_HOST_PORT s'il est défini, sinon 5432 par défaut
-      - "${DB_HOST_PORT:-5432}:5432"
-    volumes:
-      - ./database/init.sql:/docker-entrypoint-initdb.d/01-init.sql
-      - ./database/seed.sql:/docker-entrypoint-initdb.d/02-seed.sql
-    healthcheck:
-      test: ['CMD-SHELL', 'pg_isready -U ${DB_USER:-postgres}']
-      interval: 5s
-      timeout: 5s
-      retries: 5
 
+services:
   backend:
     build: ./backend
     restart: unless-stopped
     ports:
       - '4000:4000'
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     environment:
-      DB_HOST: db
-      DB_PORT: 5432
-      DB_USER: ${DB_USER:-postgres}
-      DB_PASSWORD: ${DB_PASSWORD}
-      DB_NAME: ${DB_NAME:-carnet_scolaire}
-      JWT_SECRET: ${JWT_SECRET}
+      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL requis}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET requis}
       NODE_ENV: ${NODE_ENV:-production}
       DISABLE_RATE_LIMIT: ${DISABLE_RATE_LIMIT:-false}
       ENABLE_TEST_ENDPOINTS: ${ENABLE_TEST_ENDPOINTS:-false}
     volumes:
       - uploads_data:/app/uploads
-    depends_on:
-      db:
-        condition: service_healthy
 
   frontend:
     build: ./frontend
