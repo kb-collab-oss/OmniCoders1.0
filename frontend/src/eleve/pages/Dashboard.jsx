@@ -27,7 +27,6 @@ export default function Dashboard({ profil, allerA }) {
   const devoirsSemaine = devoirsAVenir.filter((d) => joursEntre(aujourdhui, d.echeance) <= 7);
   const aJustifier = (absences.donnees || []).filter((a) => a.statut_justification === 'non_justifiee');
   const dernieresNotes = (notes.donnees?.notes || []).filter((n) => n.valeur !== null).slice(0, 3);
-  const generale = notes.donnees?.moyennes.generale;
 
   return (
     <>
@@ -40,11 +39,6 @@ export default function Dashboard({ profil, allerA }) {
       </section>
 
       <section className="ev-stats" aria-label="Résumé">
-        <Stat
-          libelle="Moyenne générale"
-          valeur={generale !== null && generale !== undefined ? `${formatNote(generale)} / 20` : '—'}
-          detail={notes.donnees?.periode?.nom}
-        />
         <Stat libelle="Devoirs cette semaine" valeur={devoirs.donnees ? devoirsSemaine.length : '—'} />
         <Stat libelle="Cours aujourd’hui" valeur={edt.donnees ? coursDuJour.length : '—'} />
         <Stat

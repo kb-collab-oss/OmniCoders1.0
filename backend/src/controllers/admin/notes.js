@@ -1,25 +1,137 @@
-const { pool, identifiant, route, appartient } = require('./outils');
+const { pool, exiger, identifiant, route, appartient } = require('./outils');
+const { calculerMoyennes } = require('../../services/moyennes');
+const { ecrireBulletin } = require('../../services/bulletin');
+const { persistAudit } = require('../../middleware/audit');
 
-// Notes publiées par les enseignants, pour une classe de l'établissement.
+async function lirePeriodes(etab) {
+  const { rows } = await pool.query(
+    `SELECT id, nom, (debut <= CURRENT_DATE) AS commencee
+       FROM periode WHERE etablissement_id = $1 ORDER BY debut`,
+    [etab]
+  );
+  return rows;
+}
+
+// Période demandée, sinon la dernière commencée, sinon la première.
+function choisirPeriode(periodes, demandee) {
+  if (demandee !== undefined) {
+    const periode = periodes.find((p) => p.id === identifiant(demandee));
+    exiger(periode, 'Période introuvable.', 404);
+    return periode;
+  }
+  return [...periodes].reverse().find((p) => p.commencee) || periodes[0];
+}
+
+// Notes publiées d'une période pour les élèves donnés (mêmes règles que l'espace élève).
+async function lireNotes(eleveIds, periodeId) {
+  const { rows } = await pool.query(
+    `SELECT n.id, n.eleve_id, n.intitule, n.valeur, n.bareme, n.coefficient, n.statut, n.appreciation,
+            n.date_evaluation::text AS date_evaluation,
+            m.id AS matiere_id, m.libelle AS matiere_libelle, m.coefficient AS matiere_coefficient
+       FROM note n
+       JOIN matiere m ON m.id = n.matiere_id
+      WHERE n.eleve_id = ANY($1) AND n.periode_id = $2
+        AND n.publiee = TRUE
+        AND (n.date_publication IS NULL OR n.date_publication <= CURRENT_DATE)
+        AND n.supprime_le IS NULL
+      ORDER BY m.libelle, n.date_evaluation, n.id`,
+    [eleveIds, periodeId]
+  );
+  return rows;
+}
+
+// Élèves d'une classe (ordre alphabétique) avec leurs notes publiées et leurs moyennes.
 const listNotes = route(async (req, res) => {
   const etab = req.user.etablissement_id;
   const classeId = identifiant(req.query.classeId);
   await appartient('classe', classeId, etab, 'Classe introuvable.');
-  const { rows } = await pool.query(
-    `SELECT n.id, e.prenom || ' ' || e.nom AS eleve, m.libelle AS matiere, p.nom AS periode,
-            n.intitule, n.valeur, n.bareme, n.date_evaluation::text AS date,
-            t.prenom || ' ' || t.nom AS enseignant
-       FROM note n
-       JOIN eleve e ON e.id = n.eleve_id
-       JOIN matiere m ON m.id = n.matiere_id
-       JOIN periode p ON p.id = n.periode_id
-       JOIN enseignant t ON t.id = n.enseignant_id
-      WHERE e.classe_id = $1 AND e.etablissement_id = $2
-        AND n.publiee = TRUE AND n.supprime_le IS NULL
-      ORDER BY n.date_evaluation DESC, m.libelle, e.nom, e.prenom`,
+
+  const periodes = await lirePeriodes(etab);
+  const liste = periodes.map(({ id, nom }) => ({ id, nom }));
+  if (periodes.length === 0) return res.json({ periodes: liste, periodeId: null, bulletinsPublies: false, eleves: [] });
+  const periode = choisirPeriode(periodes, req.query.periodeId);
+
+  const { rows: eleves } = await pool.query(
+    `SELECT id, nom, prenom, matricule FROM eleve
+      WHERE classe_id = $1 AND etablissement_id = $2 AND statut = 'actif'
+      ORDER BY nom, prenom`,
     [classeId, etab]
   );
-  res.json({ items: rows });
+  const notes = await lireNotes(eleves.map((e) => e.id), periode.id);
+
+  const { rows: publication } = await pool.query(
+    'SELECT 1 FROM bulletin_publication WHERE classe_id = $1 AND periode_id = $2',
+    [classeId, periode.id]
+  );
+
+  return res.json({
+    periodes: liste,
+    periodeId: periode.id,
+    bulletinsPublies: publication.length > 0,
+    eleves: eleves.map((e) => {
+      const siennes = notes.filter((n) => n.eleve_id === e.id);
+      return {
+        ...e,
+        notes: siennes.map((n) => ({
+          id: n.id,
+          matiere_id: n.matiere_id,
+          intitule: n.intitule,
+          valeur: n.valeur === null ? null : Number(n.valeur),
+          bareme: Number(n.bareme),
+          statut: n.statut,
+        })),
+        moyennes: calculerMoyennes(siennes),
+      };
+    }),
+  });
 });
 
-module.exports = { listNotes };
+// Bulletin PDF d'un élève, pour l'administration de son établissement.
+const bulletinEleve = route(async (req, res) => {
+  const etab = req.user.etablissement_id;
+  const eleveId = identifiant(req.params.id);
+  const eleve = await appartient('eleve', eleveId, etab, 'Élève introuvable.');
+
+  const periodes = await lirePeriodes(etab);
+  exiger(periodes.length, 'Aucune période définie.', 404);
+  const periode = choisirPeriode(periodes, req.query.periodeId);
+  const lignes = await lireNotes([eleveId], periode.id);
+
+  const etablissement = (await pool.query('SELECT nom, adresse FROM etablissement WHERE id = $1', [etab])).rows[0];
+  const classe = (
+    await pool.query('SELECT nom, annee_scolaire FROM classe WHERE id = $1 AND etablissement_id = $2', [eleve.classe_id, etab])
+  ).rows[0];
+
+  // Pas de res.json en cas de succès (flux PDF) : l'audit est écrit explicitement.
+  await persistAudit(req, 200, 'TELECHARGEMENT_BULLETIN', 'bulletin', eleveId, { periode_id: periode.id });
+
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `attachment; filename="bulletin-${eleveId}-${periode.id}.pdf"`);
+  ecrireBulletin(res, {
+    etablissement,
+    eleve,
+    classe: classe || null,
+    periode,
+    notes: lignes.map((n) => ({ matiere: n.matiere_libelle, intitule: n.intitule, appreciation: n.appreciation })),
+    moyennes: calculerMoyennes(lignes),
+  });
+});
+
+// Rend les bulletins d'une classe visibles par les élèves, pour une période.
+const publierBulletins = route(async (req, res) => {
+  const etab = req.user.etablissement_id;
+  const classeId = identifiant(req.body?.classeId);
+  await appartient('classe', classeId, etab, 'Classe introuvable.');
+  const periodes = await lirePeriodes(etab);
+  const periodeId = identifiant(req.body?.periodeId);
+  exiger(periodes.some((p) => p.id === periodeId), 'Période introuvable.', 404);
+
+  await pool.query(
+    `INSERT INTO bulletin_publication (classe_id, periode_id, publie_par)
+     VALUES ($1, $2, $3) ON CONFLICT (classe_id, periode_id) DO NOTHING`,
+    [classeId, periodeId, req.user.id]
+  );
+  res.status(201).json({ bulletinsPublies: true });
+});
+
+module.exports = { listNotes, bulletinEleve, publierBulletins };

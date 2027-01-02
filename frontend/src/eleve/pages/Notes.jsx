@@ -57,7 +57,6 @@ export default function Notes() {
     <Donnees requete={requete}>
       {(d) => {
         if (!d.periode) return <Vide>Les périodes de l’année ne sont pas encore définies.</Vide>;
-        const comptees = d.notes.filter((n) => n.statut === 'normale' && n.valeur !== null).length;
 
         return (
           <div aria-busy={requete.chargement}>
@@ -70,14 +69,18 @@ export default function Notes() {
                   </option>
                 ))}
               </select>
-              <button
-                type="button"
-                className="ev-btn ev-btn-secondaire ev-bouton-bulletin"
-                disabled={telechargement}
-                onClick={() => bulletin(d.periode)}
-              >
-                <FaFilePdf aria-hidden="true" /> {telechargement ? 'Génération…' : 'Télécharger le bulletin (PDF)'}
-              </button>
+              {d.bulletinDisponible ? (
+                <button
+                  type="button"
+                  className="ev-btn ev-btn-secondaire ev-bouton-bulletin"
+                  disabled={telechargement}
+                  onClick={() => bulletin(d.periode)}
+                >
+                  <FaFilePdf aria-hidden="true" /> {telechargement ? 'Génération…' : 'Télécharger le bulletin (PDF)'}
+                </button>
+              ) : (
+                <span className="ev-ligne-sous">Bulletin pas encore publié par l’administration.</span>
+              )}
             </div>
 
             {erreurBulletin && (
@@ -86,60 +89,22 @@ export default function Notes() {
               </p>
             )}
 
-            <section className="ev-carte ev-carte-moyenne">
-              <p className="ev-stat-libelle">Moyenne générale</p>
-              <p className="ev-moyenne-generale">
-                {d.moyennes.generale !== null ? formatNote(d.moyennes.generale) : '—'}
-                <span> / 20</span>
-              </p>
-              <p className="ev-stat-detail">
-                {comptees === 0
-                  ? 'Aucune note publiée dans cette période.'
-                  : `Calculée sur ${comptees} évaluation${comptees > 1 ? 's' : ''}, avec les coefficients.`}
-              </p>
-            </section>
-
-            {d.moyennes.matieres.length > 0 && (
+            {d.notes.length === 0 ? (
               <section className="ev-carte">
-                <h3>Moyennes par matière</h3>
-                <ul className="ev-liste-simple">
-                  {d.moyennes.matieres.map((m) => {
-                    const couleur = couleurMatiere(m.libelle);
-                    return (
-                      <li key={m.matiere_id} className="ev-ligne-matiere">
-                        <div className="ev-ligne-matiere-haut">
-                          <p className="ev-ligne-titre">
-                            {m.libelle} <span className="ev-ligne-sous">coefficient {formatNote(m.coefficient)}</span>
-                          </p>
-                          <p className="ev-note-valeur">
-                            {m.moyenne !== null ? formatNote(m.moyenne) : '—'} <span>/ 20</span>
-                          </p>
-                        </div>
-                        <div className="ev-barre" aria-hidden="true">
-                          <div
-                            className="ev-barre-remplie"
-                            style={{ width: `${((m.moyenne || 0) / 20) * 100}%`, background: couleur.bord }}
-                          />
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </section>
-            )}
-
-            <section className="ev-carte">
-              <h3>Évaluations</h3>
-              {d.notes.length === 0 ? (
                 <Vide>Tes notes apparaîtront ici dès que tes professeurs les publieront.</Vide>
-              ) : (
-                <ul className="ev-liste-simple">
-                  {d.notes.map((n) => (
-                    <Evaluation key={n.id} note={n} />
-                  ))}
-                </ul>
-              )}
-            </section>
+              </section>
+            ) : (
+              [...new Set(d.notes.map((n) => n.matiere))].sort().map((matiere) => (
+                <section className="ev-carte" key={matiere}>
+                  <h3>{matiere}</h3>
+                  <ul className="ev-liste-simple">
+                    {d.notes.filter((n) => n.matiere === matiere).map((n) => (
+                      <Evaluation key={n.id} note={n} />
+                    ))}
+                  </ul>
+                </section>
+              ))
+            )}
           </div>
         );
       }}

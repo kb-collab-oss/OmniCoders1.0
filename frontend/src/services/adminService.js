@@ -120,5 +120,24 @@ export const listMatieres = () => call(() => api.get('/admin/matieres'));
 export const createMatiere = (payload) => call(() => api.post('/admin/matieres', payload));
 export const updateMatiere = (id, payload) => call(() => api.patch(`/admin/matieres/${id}`, payload));
 
-// Notes publiées par les enseignants
-export const listNotesPubliees = (classeId) => call(() => api.get('/admin/notes', { params: { classeId } }));
+// Notes publiées par les enseignants, regroupées par élève, avec les moyennes
+export const listNotesPubliees = (classeId, periodeId) =>
+  call(() => api.get('/admin/notes', { params: { classeId, ...(periodeId ? { periodeId } : {}) } }));
+
+export const publierBulletins = (classeId, periodeId) =>
+  call(() => api.post('/admin/bulletins/publier', { classeId: Number(classeId), periodeId: Number(periodeId) }));
+
+// Le bulletin demande le jeton : on récupère le PDF en blob puis on déclenche le téléchargement.
+export async function telechargerBulletinEleve(eleveId, periodeId, nomFichier) {
+  const blob = await call(() =>
+    api.get(`/admin/eleves/${eleveId}/bulletin.pdf`, { params: { periodeId }, responseType: 'blob' })
+  );
+  const url = URL.createObjectURL(blob);
+  const lien = document.createElement('a');
+  lien.href = url;
+  lien.download = nomFichier;
+  document.body.appendChild(lien);
+  lien.click();
+  lien.remove();
+  URL.revokeObjectURL(url);
+}

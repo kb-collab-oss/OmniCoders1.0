@@ -89,10 +89,10 @@ else
     expect_status "Profil de l'élève" 200 "${AUTH[@]}" "$API_URL/api/me/profil"
 
     notes=$(curl -s --max-time 10 "${AUTH[@]}" "$API_URL/api/me/notes")
-    if [[ "$notes" == *'"generale"'* && "$notes" == *'"notes"'* ]]; then pass "Notes et moyennes de l'élève"; else fail "Notes de l'élève invalides"; fi
+    if [[ "$notes" == *'"bulletinDisponible"'* && "$notes" == *'"notes"'* ]]; then pass "Notes de l'élève"; else fail "Notes de l'élève invalides"; fi
 
     pdf=$(mktemp)
-    code=$(curl -s --max-time 20 -o "$pdf" -w '%{http_code}' "${AUTH[@]}" "$API_URL/api/me/bulletin.pdf")
+    code=$(curl -s --max-time 20 -o "$pdf" -w '%{http_code}' "${AUTH[@]}" "$API_URL/api/me/bulletin.pdf?periode_id=1")
     if [[ "$code" == "200" && "$(head -c 5 "$pdf")" == "%PDF-" ]]; then pass "Bulletin PDF généré"; else fail "Bulletin PDF invalide (HTTP $code)"; fi
     rm -f "$pdf"
 

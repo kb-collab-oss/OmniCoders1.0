@@ -88,6 +88,16 @@ function choisirPeriode(periodes, demandee) {
   return { periode };
 }
 
+// Le bulletin n'est visible qu'après publication par l'administration (par classe et par période).
+async function bulletinPublie(classeId, periodeId) {
+  if (!classeId) return false;
+  const result = await pool.query(
+    'SELECT 1 FROM bulletin_publication WHERE classe_id = $1 AND periode_id = $2',
+    [classeId, periodeId]
+  );
+  return result.rows.length > 0;
+}
+
 // Une note n'est visible que si elle est publiée et non supprimée.
 async function lireNotesPubliees(eleveId, periodeId) {
   const result = await pool.query(
@@ -123,7 +133,7 @@ async function notes(req, res, next) {
   try {
     const periodes = await lirePeriodes(req.eleve.etablissement_id);
     if (periodes.length === 0) {
-      return res.json({ periodes: [], periode: null, notes: [], moyennes: { matieres: [], generale: null } });
+      return res.json({ periodes: [], periode: null, notes: [], bulletinDisponible: false });
     }
 
     const choix = choisirPeriode(periodes, req.query.periode_id);
@@ -136,7 +146,7 @@ async function notes(req, res, next) {
       periodes: periodes.map(({ id, nom, debut, fin }) => ({ id, nom, debut, fin })),
       periode: { id: periode.id, nom: periode.nom },
       notes: lignes.map(formaterNote),
-      moyennes: calculerMoyennes(lignes),
+      bulletinDisponible: await bulletinPublie(req.eleve.classe_id, periode.id),
     });
   } catch (err) {
     logger.error('espace_eleve_failed', { path: req.originalUrl, error: err.message });
@@ -151,6 +161,10 @@ async function bulletin(req, res, next) {
     const choix = choisirPeriode(periodes, req.query.periode_id);
     if (choix.invalide || !choix.periode) return res.status(400).json({ error: 'Période invalide' });
     const { periode } = choix;
+
+    if (!(await bulletinPublie(req.eleve.classe_id, periode.id))) {
+      return res.status(403).json({ error: "Le bulletin n'est pas encore publié par l'administration." });
+    }
 
     const lignes = await lireNotesPubliees(req.eleve.id, periode.id);
     const etablissement = (

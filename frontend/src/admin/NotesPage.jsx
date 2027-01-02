@@ -1,37 +1,104 @@
 import { useState } from 'react';
-import { listClasses, listNotesPubliees } from '../services/adminService';
+import { listClasses, listNotesPubliees, publierBulletins, telechargerBulletinEleve } from '../services/adminService';
 import useAsync from './useAsync';
-import { DataState, PageHeader, SelectField, classOptions, formatDate } from './ui';
+import { DataState, PageHeader, SelectField, classOptions } from './ui';
+
+const nombre = (n) => (n === null ? '—' : Number(n).toLocaleString('fr-FR', { maximumFractionDigits: 2 }));
+
+const noteTexte = (n) => {
+  const valeur = n.statut !== 'normale' || n.valeur === null ? n.statut : `${nombre(n.valeur)}/${nombre(n.bareme)}`;
+  return `${n.intitule || 'Évaluation'} : ${valeur}`;
+};
 
 export default function NotesPage() {
   const classes = useAsync(listClasses);
   const [classeId, setClasseId] = useState('');
+  const [periodeId, setPeriodeId] = useState('');
+  const [erreur, setErreur] = useState('');
   const notes = useAsync(
-    () => (classeId ? listNotesPubliees(classeId) : Promise.resolve({ items: [] })),
-    [classeId]
+    () => (classeId ? listNotesPubliees(classeId, periodeId) : Promise.resolve(null)),
+    [classeId, periodeId]
   );
+
+  async function publier() {
+    if (!window.confirm('Publier les bulletins de cette classe ? Les élèves pourront les télécharger.')) return;
+    setErreur('');
+    try {
+      await publierBulletins(classeId, notes.data.periodeId);
+      notes.reload();
+    } catch (err) {
+      setErreur(err.message);
+    }
+  }
+
+  async function bulletin(eleve) {
+    setErreur('');
+    try {
+      await telechargerBulletinEleve(eleve.id, notes.data.periodeId, `bulletin-${eleve.nom}-${eleve.prenom}.pdf`);
+    } catch {
+      setErreur('Impossible de télécharger le bulletin.');
+    }
+  }
 
   return (
     <>
-      <PageHeader title="Notes publiées" subtitle="Les notes que les enseignants ont publiées, par classe." />
+      <PageHeader title="Notes publiées" subtitle="Notes et moyennes par classe et par élève." />
       <DataState loading={classes.loading} error={classes.error} onRetry={classes.reload}>
         <section className="panel">
-          <SelectField label="Classe" value={classeId} placeholder="Choisir une classe"
-            onChange={(e) => setClasseId(e.target.value)} options={classOptions(classes.data?.items ?? [])} />
-          {classeId && (
-            <DataState loading={notes.loading} error={notes.error} onRetry={notes.reload}>
-              <ul className="plain-list">
-                {(notes.data?.items ?? []).map((n) => (
-                  <li key={n.id} className="reader">
-                    <span>{n.eleve} · {n.matiere} · {n.intitule} ({formatDate(n.date)}, {n.periode}) · {n.enseignant}</span>
-                    <strong>{n.valeur ?? '—'} / {Number(n.bareme)}</strong>
-                  </li>
-                ))}
-                {notes.data?.items.length === 0 && <li className="muted">Aucune note publiée pour cette classe.</li>}
-              </ul>
-            </DataState>
-          )}
+          <div className="inline-form">
+            <SelectField label="Classe" value={classeId} placeholder="Choisir une classe"
+              onChange={(e) => setClasseId(e.target.value)} options={classOptions(classes.data?.items ?? [])} />
+            {notes.data && (
+              <SelectField label="Période" value={String(notes.data.periodeId ?? '')}
+                onChange={(e) => setPeriodeId(e.target.value)}
+                options={notes.data.periodes.map((p) => ({ value: String(p.id), label: p.nom }))} />
+            )}
+          </div>
+          {notes.data?.periodeId && (notes.data.bulletinsPublies ? (
+            <p role="status"><strong>Bulletins publiés : les élèves peuvent les télécharger.</strong></p>
+          ) : (
+            <button type="button" className="btn btn-primary" onClick={publier}>Publier les bulletins</button>
+          ))}
+          {erreur && <div className="alert" role="alert">{erreur}</div>}
         </section>
+
+        {classeId && (
+          <DataState loading={notes.loading} error={notes.error} onRetry={notes.reload}>
+            {notes.data?.eleves.length === 0 && <p className="muted">Aucun élève dans cette classe.</p>}
+            {notes.data?.eleves.map((eleve) => (
+              <section className="panel spaced" key={eleve.id}>
+                <h2>{eleve.nom} {eleve.prenom}</h2>
+                {eleve.notes.length === 0 ? (
+                  <p className="muted">Aucune note publiée pour cette période.</p>
+                ) : (
+                  <>
+                    <div className="table-wrap">
+                      <table className="table">
+                        <thead>
+                          <tr><th>Matière</th><th>Coef.</th><th>Notes</th><th>Moyenne /20</th></tr>
+                        </thead>
+                        <tbody>
+                          {eleve.moyennes.matieres.map((m) => (
+                            <tr key={m.matiere_id}>
+                              <td>{m.libelle}</td>
+                              <td>{nombre(m.coefficient)}</td>
+                              <td>{eleve.notes.filter((n) => n.matiere_id === m.matiere_id).map(noteTexte).join(' · ')}</td>
+                              <td>{nombre(m.moyenne)}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                    <p><strong>Moyenne générale : {nombre(eleve.moyennes.generale)} / 20</strong></p>
+                    <button type="button" className="btn btn-primary" onClick={() => bulletin(eleve)}>
+                      Télécharger le bulletin (PDF)
+                    </button>
+                  </>
+                )}
+              </section>
+            ))}
+          </DataState>
+        )}
       </DataState>
     </>
   );
