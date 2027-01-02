@@ -22,7 +22,7 @@ const token = (role = 'eleve', id = 42) =>
 const auth = (t) => ({ Authorization: `Bearer ${t}` });
 
 // authenticate (leur middleware) relit le compte en base : on simule « compte actif / désactivé ».
-function mockBase({ eleve = ELEVE, actif = true } = {}) {
+function mockBase({ eleve = ELEVE, actif = true, publie = true } = {}) {
   db.query.mockImplementation(async (sql) => {
     if (sql.includes('SELECT actif FROM utilisateur')) return { rows: [{ actif }] };
     if (sql.includes('INSERT INTO journal_audit')) return { rows: [] };
@@ -36,6 +36,7 @@ function mockBase({ eleve = ELEVE, actif = true } = {}) {
     if (sql.includes('FROM etablissement')) return { rows: [{ nom: 'Collège Les Oliviers', adresse: 'Béjaïa' }] };
     if (sql.includes('FROM parent_eleve')) return { rows: [{ nom: 'Haddad', prenom: 'Karim', lien_parente: 'père' }] };
     if (sql.includes('FROM classe c JOIN enseignant')) return { rows: [{ nom: 'Meziane', prenom: 'Samira' }] };
+    if (sql.includes('FROM bulletin_publication')) return { rows: publie ? [{}] : [] };
     if (sql.includes('FROM periode')) {
       return { rows: [{ id: 1, nom: 'Trimestre 1', debut: '2026-09-01', fin: '2026-12-20', en_cours: true, commencee: true }] };
     }
@@ -97,12 +98,13 @@ test('compte élève sans fiche élève : 403', async () => {
 
 // ---------- Notes ----------
 
-test('un élève lit ses notes publiées avec les moyennes', async () => {
+test('un élève lit ses notes publiées sans aucune moyenne', async () => {
   const res = await request(app).get('/api/me/notes').set(auth(token()));
   expect(res.status).toBe(200);
   expect(res.body.periode).toEqual({ id: 1, nom: 'Trimestre 1' });
   expect(res.body.notes[0]).toMatchObject({ matiere: 'Mathématiques', valeur: 14.5, bareme: 20 });
-  expect(res.body.moyennes.generale).toBe(14.5);
+  expect(res.body.moyennes).toBeUndefined();
+  expect(res.body.bulletinDisponible).toBe(true);
 });
 
 test('la consultation des notes est journalisée (LECTURE_NOTES, autorisé, ressource_id = utilisateur)', async () => {
@@ -201,6 +203,13 @@ test('bulletin : un vrai PDF est renvoyé et le téléchargement est journalisé
   expect(res.headers['content-type']).toContain('application/pdf');
   expect(res.body.subarray(0, 5).toString()).toBe('%PDF-');
   expect(lignesAudit().pop()).toMatchObject({ action: 'TELECHARGEMENT_BULLETIN', ressource: 'bulletin', code: 200, decision: 'autorise' });
+});
+
+test('bulletin : non publié par l’administration -> 403 et aucune note lue', async () => {
+  mockBase({ publie: false });
+  const res = await request(app).get('/api/me/bulletin.pdf').set(auth(token()));
+  expect(res.status).toBe(403);
+  expect(db.query.mock.calls.some(([sql]) => sql.includes('FROM note n'))).toBe(false);
 });
 
 test('bulletin : période inconnue -> 400 journalisé comme refus', async () => {

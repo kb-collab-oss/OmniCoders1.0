@@ -2271,3 +2271,4 @@ td {
     grid-template-columns: 1fr;
   }
 }
+.btn-degrade:disabled { opacity: 0.45; cursor: not-allowed; }

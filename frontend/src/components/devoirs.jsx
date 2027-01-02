@@ -108,6 +108,7 @@ useEffect(() => {
             id="desc"
             className="champ-grand zone"
             rows="4"
+            maxLength={200}
             placeholder="Description / consignes"
             value={description}
             onChange={(e) => setDescription(e.target.value)}

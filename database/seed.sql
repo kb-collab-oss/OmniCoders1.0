@@ -245,4 +245,8 @@ SELECT (SELECT id FROM autorisation WHERE titre LIKE 'Droit%'), (SELECT id FROM 
 INSERT INTO autorisation_reponse (autorisation_id, eleve_id, reponse)
 SELECT (SELECT id FROM autorisation WHERE titre LIKE 'Sortie piscine%'), (SELECT id FROM eleve WHERE matricule = 'M-0002'), 'en_attente';
 
+-- Bulletin du Trimestre 1 deja publie pour la 3eme A (donnees de demonstration et tests)
+INSERT INTO bulletin_publication (classe_id, periode_id)
+SELECT c.id, p.id FROM classe c, periode p WHERE c.nom = '3ème A' AND p.nom = 'Trimestre 1';
+
 COMMIT;

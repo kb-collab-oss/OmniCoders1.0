@@ -4,6 +4,7 @@ import {
   obtenirNotes,
   ajouterNote,
   modifierNote,
+  publierNote,
 } from "../services/api";
 import Banniere from "./Banniere";
 import Avatar from "./Avatar";
@@ -29,36 +30,9 @@ const peutChoisirMatiere =
   const [notesExistantes, setNotesExistantes] = useState([]);
   const [intitule, setIntitule] = useState("");
   const [dateEvaluation, setDateEvaluation] = useState("");
-  const [evaluationSelectionnee, setEvaluationSelectionnee] = useState("");
   const [message, setMessage] = useState("");
   const [erreur, setErreur] = useState("");
   const [chargement, setChargement] = useState(false);
-  // Préparer la liste des évaluations déjà enregistrées
-const evaluationsExistantes = Array.from(
-  new Map(
-    notesExistantes
-      .filter(
-        (note) =>
-          Number(note.matiere_id) === Number(matiere) &&
-          note.periode === periodes.find(
-            (p) => String(p.id) === periode
-          )?.nom
-      )
-      .map((note) => {
-        const date = note.date_evaluation?.split("T")[0] || "";
-        const cle = `${note.intitule}|${date}`;
-
-        return [
-          cle,
-          {
-            cle,
-            intitule: note.intitule,
-            date,
-          },
-        ];
-      })
-  ).values()
-);
     // Charger les périodes de l'établissement
   useEffect(() => {
     async function chargerPeriodes() {
@@ -124,44 +98,21 @@ setNotes({});
       }));
     }
   };
-  // Sélectionner une évaluation existante
-const selectionnerEvaluation = (cle) => {
-  setEvaluationSelectionnee(cle);
-  setMessage("");
-  setErreur("");
-
-  if (!cle) {
-    setIntitule("");
-    setDateEvaluation("");
-    setNotes({});
-    return;
-  }
-
-  const evaluation = evaluationsExistantes.find(
-    (e) => e.cle === cle
-  );
-
-  if (!evaluation) return;
-
-  setIntitule(evaluation.intitule);
-  setDateEvaluation(evaluation.date);
-
-  const notesEvaluation = {};
-
-  notesExistantes
-    .filter(
-      (note) =>
-        Number(note.matiere_id) === Number(matiere) &&
-        Number(note.eleve_id) > 0 &&
-        note.intitule === evaluation.intitule &&
-      note.date_evaluation?.split("T")[0] === evaluation.date
-    )
-    .forEach((note) => {
-      notesEvaluation[note.eleve_id] = note.valeur ?? "";
-    });
-
-  setNotes(notesEvaluation);
-};
+  // Choisir le type de note et recharger ce qui est déjà enregistré
+  const choisirType = (nom) => {
+    setIntitule(nom);
+    setMessage("");
+    setErreur("");
+    const existantes = notesExistantes.filter(
+      (n) => Number(n.matiere_id) === Number(matiere) && n.intitule === nom
+    );
+    setDateEvaluation(
+      existantes[0]?.date_evaluation?.split("T")[0] ||
+        periodes.find((p) => String(p.id) === periode)?.debut ||
+        ""
+    );
+    setNotes(Object.fromEntries(existantes.map((n) => [n.eleve_id, n.valeur ?? ""])));
+  };
 
   // Nombre de notes saisies
   const nbSaisies = eleves.filter(
@@ -203,7 +154,7 @@ const selectionnerEvaluation = (cle) => {
           bareme: 20,
           coefficient: matiereSelectionnee?.coefficient || 1,
           dateEvaluation,
-          type: "devoir",
+          type: { "Évaluation": "evaluation", Devoir: "devoir", Composition: "composition" }[intitule],
           statut: "normale",
         };
 
@@ -226,6 +177,65 @@ const selectionnerEvaluation = (cle) => {
     } catch (error) {
       setErreur(error.message);
     } finally {
+      setChargement(false);
+    }
+  };
+
+  // Notes enregistrées de l'évaluation affichée
+  const notesEvaluationCourante = notesExistantes.filter(
+    (n) =>
+      Number(n.matiere_id) === Number(matiere) &&
+      n.intitule === intitule.trim() &&
+      n.date_evaluation?.split("T")[0] === dateEvaluation
+  );
+  const aPublier = notesEvaluationCourante.filter((n) => !n.publiee);
+
+  // Publier les notes : visibles ensuite par les élèves et l'administration
+  const publier = async () => {
+    setMessage("");
+    setErreur("");
+
+    const modifiee = eleves.some((e) => {
+      const saisie = notes[e.id];
+      if (saisie === undefined || saisie === "") return false;
+      const enregistree = notesEvaluationCourante.find(
+        (n) => Number(n.eleve_id) === Number(e.id)
+      );
+      return !enregistree || Number(enregistree.valeur) !== Number(saisie);
+    });
+
+    if (modifiee) {
+      setErreur("Enregistrez vos modifications avant de publier.");
+      return;
+    }
+
+    if (
+      !window.confirm(
+        `Publier ${aPublier.length} note(s) ? Elles ne seront plus modifiables.`
+      )
+    ) {
+      return;
+    }
+
+    setChargement(true);
+    try {
+      for (const note of aPublier) {
+        await publierNote(classe.id, note.note_id, token);
+      }
+      setMessage(
+        intitule === "Évaluation"
+          ? "Notes transmises à l'administration (non affichées aux élèves)."
+          : "Notes publiées : visibles par les élèves et l'administration."
+      );
+    } catch (error) {
+      setErreur(error.message);
+    } finally {
+      try {
+        const resultat = await obtenirNotes(classe.id, periode, token);
+        setNotesExistantes(resultat.notes || []);
+      } catch (error) {
+        setErreur(error.message);
+      }
       setChargement(false);
     }
   };
@@ -262,6 +272,8 @@ const selectionnerEvaluation = (cle) => {
               (p) => String(p.id) === e.target.value
             );
             setPeriode(e.target.value);
+            setIntitule("");
+            setNotes({});
             setDateEvaluation(nouvellePeriode?.debut || "");
           }}
         >
@@ -282,28 +294,13 @@ const selectionnerEvaluation = (cle) => {
 
         <div className="notes-parametres">
           <label>
-  Choisir une évaluation
-  <select
-    value={evaluationSelectionnee}
-    onChange={(e) => selectionnerEvaluation(e.target.value)}
-  >
-    <option value="">Nouvelle évaluation</option>
-
-    {evaluationsExistantes.map((evaluation) => (
-      <option key={evaluation.cle} value={evaluation.cle}>
-        {evaluation.intitule} — {evaluation.date}
-      </option>
-    ))}
-  </select>
-</label>
-          <label>
             Intitulé de l'évaluation
-            <input
-              type="text"
-              value={intitule}
-              onChange={(e) => setIntitule(e.target.value)}
-              placeholder="Ex. Devoir surveillé 1"
-            />
+            <select value={intitule} onChange={(e) => choisirType(e.target.value)}>
+              <option value="">Choisir</option>
+              <option value="Évaluation">Évaluation</option>
+              <option value="Devoir">Devoir</option>
+              <option value="Composition">Composition</option>
+            </select>
           </label>
 
           <label>
@@ -360,6 +357,15 @@ const selectionnerEvaluation = (cle) => {
             disabled={chargement}
           >
             {chargement ? "Enregistrement..." : "Enregistrer les notes"}
+          </button>
+          <button
+            className="btn-degrade"
+            onClick={publier}
+            disabled={chargement || aPublier.length === 0}
+          >
+            {notesEvaluationCourante.length > 0 && aPublier.length === 0
+              ? "Notes publiées"
+              : "Publier les notes"}
           </button>
         </div>
       </div>

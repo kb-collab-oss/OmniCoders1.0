@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { FaFilePdf } from 'react-icons/fa';
-import { getNotes, messageErreur, telechargerBulletin, useChargement } from '../api';
+import { getBulletin, getNotes, messageErreur, telechargerBulletin, useChargement } from '../api';
 import { Donnees, Vide } from '../Etats';
 import { couleurMatiere, formatJourDate, formatNote } from '../utils';
 
@@ -34,7 +34,54 @@ function Evaluation({ note }) {
   );
 }
 
+function BulletinEcran({ periodeId }) {
+  const requete = useChargement(() => getBulletin(periodeId), [periodeId]);
+  const note = (n) => (n === null ? '-' : formatNote(n));
+  const cellule = { border: '1px solid #cbd5e1', padding: '6px', textAlign: 'center' };
+  const titres = ['Matière / Enseignant', 'Évaluation', 'Devoir', 'Moy. continue', 'Composition', 'Moyenne', 'Coef.', 'Moy. x Coef.', 'Appréciation'];
+
+  return (
+    <Donnees requete={requete}>
+      {(b) => (
+        <section className="ev-carte">
+          <h3 style={{ textAlign: 'center' }}>Bulletin de notes - {b.periode.nom}</h3>
+          <p>Établissement : {b.etablissement} · Année scolaire : {b.classe.annee_scolaire}</p>
+          <p>{b.eleve.nom} {b.eleve.prenom} · Né(e) le {b.date_naissance} · Classe {b.classe.nom} · Matricule {b.eleve.matricule}</p>
+          <div style={{ overflowX: 'auto' }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: '760px' }}>
+              <thead>
+                <tr>{titres.map((t) => <th key={t} style={cellule}>{t}</th>)}</tr>
+              </thead>
+              <tbody>
+                {b.matieres.map((m) => (
+                  <tr key={m.matiere_id}>
+                    <td style={{ ...cellule, textAlign: 'left' }}>{m.libelle}<br /><small>{m.enseignant}</small></td>
+                    {[m.evaluation, m.devoir, m.continu, m.composition, m.moyenne, m.coefficient, m.points].map((v, i) => (
+                      <td key={titres[i + 1]} style={cellule}>{note(v)}</td>
+                    ))}
+                    <td style={cellule}>{m.appreciation}</td>
+                  </tr>
+                ))}
+                <tr>
+                  <td style={cellule} colSpan={6}><strong>Totaux</strong></td>
+                  <td style={cellule}>{note(b.totalCoefficients)}</td>
+                  <td style={cellule}>{note(b.totalPoints)}</td>
+                  <td style={cellule} />
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p><strong>Moyenne du trimestre : {b.generale === null ? 'incomplète' : `${formatNote(b.generale)} / 20`}</strong></p>
+          {b.annuelle !== null && <p><strong>Moyenne annuelle : {formatNote(b.annuelle)} / 20</strong></p>}
+          <p>Absences : {b.absences} · Retards : {b.retards}</p>
+        </section>
+      )}
+    </Donnees>
+  );
+}
+
 export default function Notes() {
+  const [voir, setVoir] = useState(false);
   const [periodeId, setPeriodeId] = useState(null);
   const requete = useChargement(() => getNotes(periodeId), [periodeId]);
   const [telechargement, setTelechargement] = useState(false);
@@ -57,7 +104,6 @@ export default function Notes() {
     <Donnees requete={requete}>
       {(d) => {
         if (!d.periode) return <Vide>Les périodes de l’année ne sont pas encore définies.</Vide>;
-        const comptees = d.notes.filter((n) => n.statut === 'normale' && n.valeur !== null).length;
 
         return (
           <div aria-busy={requete.chargement}>
@@ -70,14 +116,23 @@ export default function Notes() {
                   </option>
                 ))}
               </select>
-              <button
-                type="button"
-                className="ev-btn ev-btn-secondaire ev-bouton-bulletin"
-                disabled={telechargement}
-                onClick={() => bulletin(d.periode)}
-              >
-                <FaFilePdf aria-hidden="true" /> {telechargement ? 'Génération…' : 'Télécharger le bulletin (PDF)'}
-              </button>
+              {d.bulletinDisponible && (
+                <button type="button" className="ev-btn ev-btn-secondaire" onClick={() => setVoir(!voir)}>
+                  {voir ? 'Masquer le bulletin' : 'Voir le bulletin'}
+                </button>
+              )}
+              {d.bulletinDisponible ? (
+                <button
+                  type="button"
+                  className="ev-btn ev-btn-secondaire ev-bouton-bulletin"
+                  disabled={telechargement}
+                  onClick={() => bulletin(d.periode)}
+                >
+                  <FaFilePdf aria-hidden="true" /> {telechargement ? 'Génération…' : 'Télécharger le bulletin (PDF)'}
+                </button>
+              ) : (
+                <span className="ev-ligne-sous">Bulletin pas encore publié par l’administration.</span>
+              )}
             </div>
 
             {erreurBulletin && (
@@ -86,60 +141,24 @@ export default function Notes() {
               </p>
             )}
 
-            <section className="ev-carte ev-carte-moyenne">
-              <p className="ev-stat-libelle">Moyenne générale</p>
-              <p className="ev-moyenne-generale">
-                {d.moyennes.generale !== null ? formatNote(d.moyennes.generale) : '—'}
-                <span> / 20</span>
-              </p>
-              <p className="ev-stat-detail">
-                {comptees === 0
-                  ? 'Aucune note publiée dans cette période.'
-                  : `Calculée sur ${comptees} évaluation${comptees > 1 ? 's' : ''}, avec les coefficients.`}
-              </p>
-            </section>
+            {voir && d.bulletinDisponible && <BulletinEcran periodeId={d.periode.id} />}
 
-            {d.moyennes.matieres.length > 0 && (
+            {d.notes.length === 0 ? (
               <section className="ev-carte">
-                <h3>Moyennes par matière</h3>
-                <ul className="ev-liste-simple">
-                  {d.moyennes.matieres.map((m) => {
-                    const couleur = couleurMatiere(m.libelle);
-                    return (
-                      <li key={m.matiere_id} className="ev-ligne-matiere">
-                        <div className="ev-ligne-matiere-haut">
-                          <p className="ev-ligne-titre">
-                            {m.libelle} <span className="ev-ligne-sous">coefficient {formatNote(m.coefficient)}</span>
-                          </p>
-                          <p className="ev-note-valeur">
-                            {m.moyenne !== null ? formatNote(m.moyenne) : '—'} <span>/ 20</span>
-                          </p>
-                        </div>
-                        <div className="ev-barre" aria-hidden="true">
-                          <div
-                            className="ev-barre-remplie"
-                            style={{ width: `${((m.moyenne || 0) / 20) * 100}%`, background: couleur.bord }}
-                          />
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </section>
-            )}
-
-            <section className="ev-carte">
-              <h3>Évaluations</h3>
-              {d.notes.length === 0 ? (
                 <Vide>Tes notes apparaîtront ici dès que tes professeurs les publieront.</Vide>
-              ) : (
-                <ul className="ev-liste-simple">
-                  {d.notes.map((n) => (
-                    <Evaluation key={n.id} note={n} />
-                  ))}
-                </ul>
-              )}
-            </section>
+              </section>
+            ) : (
+              [...new Set(d.notes.map((n) => n.matiere))].sort().map((matiere) => (
+                <section className="ev-carte" key={matiere}>
+                  <h3>{matiere}</h3>
+                  <ul className="ev-liste-simple">
+                    {d.notes.filter((n) => n.matiere === matiere).map((n) => (
+                      <Evaluation key={n.id} note={n} />
+                    ))}
+                  </ul>
+                </section>
+              ))
+            )}
           </div>
         );
       }}

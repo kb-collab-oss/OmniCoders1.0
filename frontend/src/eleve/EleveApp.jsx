@@ -21,7 +21,7 @@ import Profil from './pages/Profil';
 
 const PAGES = [
   { id: 'accueil', libelle: 'Tableau de bord', court: 'Accueil', icone: FaHome, titre: 'Tableau de bord' },
-  { id: 'notes', libelle: 'Notes et moyennes', court: 'Notes', icone: FaMedal, titre: 'Notes et moyennes' },
+  { id: 'notes', libelle: 'Notes', court: 'Notes', icone: FaMedal, titre: 'Notes' },
   { id: 'agenda', libelle: 'Agenda et devoirs', court: 'Agenda', icone: FaCalendarAlt, titre: 'Agenda et devoirs' },
   { id: 'absences', libelle: 'Absences et vie scolaire', court: 'Vie scolaire', icone: FaUserClock, titre: 'Absences et vie scolaire' },
   { id: 'autorisations', libelle: 'Autorisations', court: 'Autorisations', icone: FaFileSignature, titre: 'Autorisations et sorties' },
