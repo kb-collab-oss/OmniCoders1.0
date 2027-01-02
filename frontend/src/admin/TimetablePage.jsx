@@ -1,12 +1,16 @@
 import { useState } from 'react';
 import { addCreneau, deleteCreneau, getEmploiDuTemps, listEnseignants, listClasses, listMatieres } from '../services/adminService';
 import TextField from '../components/TextField';
+import TeacherField from './TeacherField';
 import useAsync from './useAsync';
 import { DataState, PageHeader, SelectField, classOptions } from './ui';
 import { matiereOptions } from './Matieres';
 
 const JOURS = ['Dimanche', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi'];
-const EMPTY = { jour: 'dimanche', debut: '08:00', fin: '09:00', matiereId: '', enseignantId: '', salle: '' };
+// Créneaux fixes, identiques à ceux de l’appel chez l’enseignant (components/absences.jsx).
+const CRENEAUX = ['08:00-09:00', '09:00-10:00', '10:15-11:15', '11:15-12:00', '13:00-14:00', '14:00-15:00', '15:00-16:00', '16:00-17:00'];
+const libelle = (c) => c.replaceAll(':', 'h').replace('-', ' – ');
+const EMPTY = { jour: 'dimanche', creneau: '', matiereId: '', enseignantId: '', salle: '' };
 
 function SlotForm({ classeId, teachers, matieres, onAdded }) {
   const [values, setValues] = useState(EMPTY);
@@ -15,7 +19,7 @@ function SlotForm({ classeId, teachers, matieres, onAdded }) {
   const [saving, setSaving] = useState(false);
 
   const change = (e) => {
-    setValues((v) => ({ ...v, [e.target.name]: e.target.value }));
+    setValues((v) => ({ ...v, [e.target.name]: e.target.value, ...(e.target.name === 'matiereId' && { enseignantId: '' }) }));
     setErrors((er) => ({ ...er, [e.target.name]: undefined }));
     setServerError('');
   };
@@ -26,14 +30,14 @@ function SlotForm({ classeId, teachers, matieres, onAdded }) {
     if (!values.matiereId) found.matiereId = 'Choisissez une matière.';
     if (!values.enseignantId) found.enseignantId = 'Choisissez un enseignant.';
     if (!values.salle.trim()) found.salle = 'Indiquez la salle.';
-    if (!values.debut) found.debut = "Indiquez l'heure de début.";
-    if (!values.fin) found.fin = "Indiquez l'heure de fin.";
-    else if (values.debut && values.debut >= values.fin) found.fin = "L'heure de fin doit être après le début.";
+    if (!values.creneau) found.creneau = 'Choisissez un créneau.';
     setErrors(found);
     if (Object.keys(found).length) return;
     setSaving(true);
     try {
-      await addCreneau({ ...values, salle: values.salle.trim(), classeId: Number(classeId), matiereId: Number(values.matiereId), enseignantId: Number(values.enseignantId) });
+      const { creneau, ...cours } = values;
+      const [debut, fin] = creneau.split('-');
+      await addCreneau({ ...cours, debut, fin, salle: values.salle.trim(), classeId: Number(classeId), matiereId: Number(values.matiereId), enseignantId: Number(values.enseignantId) });
       setValues((v) => ({ ...EMPTY, jour: v.jour }));
       onAdded();
     } catch (err) {
@@ -48,11 +52,10 @@ function SlotForm({ classeId, teachers, matieres, onAdded }) {
       <h2 id="slot-title">Ajouter un cours</h2>
       <form onSubmit={handleSubmit} noValidate className="inline-form">
         <SelectField label="Jour" name="jour" id="slot-jour" value={values.jour} onChange={change} options={JOURS.map((j) => ({ value: j.toLowerCase(), label: j }))} />
-        <TextField label="Début" name="debut" type="time" value={values.debut} onChange={change} error={errors.debut} />
-        <TextField label="Fin" name="fin" type="time" value={values.fin} onChange={change} error={errors.fin} />
+        <SelectField label="Créneau" name="creneau" id="slot-creneau" value={values.creneau} onChange={change} placeholder="Sélectionner un créneau" error={errors.creneau} options={CRENEAUX.map((c) => ({ value: c, label: libelle(c) }))} />
         <SelectField label="Matière" name="matiereId" id="slot-matiere" value={values.matiereId} onChange={change} placeholder="Choisir…" error={errors.matiereId} options={matiereOptions(matieres)} />
-        <SelectField label="Enseignant" name="enseignantId" id="slot-ens" value={values.enseignantId} onChange={change} placeholder="Choisir…" error={errors.enseignantId}
-          options={teachers.map((t) => ({ value: String(t.id), label: `${t.prenom} ${t.nom}` }))} />
+        <TeacherField id="slot-ens" teachers={teachers} matiere={matieres.find((m) => String(m.id) === values.matiereId)?.libelle} value={values.enseignantId} onChange={change} error={errors.enseignantId} />
+        
         <TextField label="Salle" name="salle" value={values.salle} onChange={change} error={errors.salle} />
         <div className="form-actions">
           <button type="submit" className="btn btn-primary" disabled={saving}>
