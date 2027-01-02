@@ -123,4 +123,16 @@ function ecrireBulletin(sortie, { etablissement, eleve, classe, periode, details
   doc.end();
 }
 
-module.exports = { ecrireBulletin, completerBulletin };
+// Toutes les matières suivies par la classe (celles de son niveau ou communes à tous).
+async function lireMatieres(pool, classeId) {
+  const { rows } = await pool.query(
+    `SELECT m.id AS matiere_id, m.libelle AS matiere_libelle, m.coefficient AS matiere_coefficient
+       FROM matiere m
+       JOIN classe c ON c.etablissement_id = m.etablissement_id AND (m.niveau IS NULL OR m.niveau = c.niveau)
+      WHERE c.id = $1 ORDER BY m.libelle`,
+    [classeId]
+  );
+  return rows;
+}
+
+module.exports = { ecrireBulletin, completerBulletin, lireMatieres };

@@ -1,6 +1,6 @@
 const { pool, exiger, identifiant, route, appartient } = require('./outils');
 const { calculerMoyennes, moyenneAnnuelle } = require('../../services/moyennes');
-const { ecrireBulletin, completerBulletin } = require('../../services/bulletin');
+const { ecrireBulletin, completerBulletin, lireMatieres } = require('../../services/bulletin');
 const { persistAudit } = require('../../middleware/audit');
 
 async function lirePeriodes(etab) {
@@ -41,13 +41,17 @@ async function lireNotes(eleveIds, periodeId) {
 }
 
 // Moyenne annuelle de chaque élève, calculée sur les trois trimestres.
-async function lireAnnuelles(eleveIds, periodes) {
+async function lireAnnuelles(eleveIds, periodes, matieres) {
   const parPeriode = [];
   for (const p of periodes.slice(0, 3)) parPeriode.push(await lireNotes(eleveIds, p.id));
   return new Map(
     eleveIds.map((id) => [
       id,
-      moyenneAnnuelle(parPeriode.map((notes) => calculerMoyennes(notes.filter((n) => n.eleve_id === id)).generale)),
+      moyenneAnnuelle(parPeriode.map((notes) => {
+        const siennes = notes.filter((n) => n.eleve_id === id);
+        // Un trimestre sans aucune note n'entre pas encore dans la moyenne annuelle.
+        return siennes.length ? calculerMoyennes(siennes, matieres).generale : null;
+      })),
     ])
   );
 }
@@ -70,7 +74,8 @@ const listNotes = route(async (req, res) => {
     [classeId, etab]
   );
   const notes = await lireNotes(eleves.map((e) => e.id), periode.id);
-  const annuelles = await lireAnnuelles(eleves.map((e) => e.id), periodes);
+  const matieres = await lireMatieres(pool, classeId);
+  const annuelles = await lireAnnuelles(eleves.map((e) => e.id), periodes, matieres);
 
   const { rows: publication } = await pool.query(
     'SELECT 1 FROM bulletin_publication WHERE classe_id = $1 AND periode_id = $2',
@@ -93,7 +98,7 @@ const listNotes = route(async (req, res) => {
           bareme: Number(n.bareme),
           statut: n.statut,
         })),
-        moyennes: calculerMoyennes(siennes),
+        moyennes: calculerMoyennes(siennes, matieres),
         annuelle: annuelles.get(e.id),
       };
     }),
@@ -116,15 +121,16 @@ const bulletinEleve = route(async (req, res) => {
     await pool.query('SELECT nom, annee_scolaire FROM classe WHERE id = $1 AND etablissement_id = $2', [eleve.classe_id, etab])
   ).rows[0];
 
+  const matieres = await lireMatieres(pool, eleve.classe_id);
   const annuelle =
-    periodes[2]?.id === periode.id ? (await lireAnnuelles([eleveId], periodes)).get(eleveId) : null;
+    periodes[2]?.id === periode.id ? (await lireAnnuelles([eleveId], periodes, matieres)).get(eleveId) : null;
 
   const details = await completerBulletin(pool, {
     eleveId,
     classeId: eleve.classe_id,
     periodeId: periode.id,
     notes: lignes,
-    moyennes: calculerMoyennes(lignes),
+    moyennes: calculerMoyennes(lignes, matieres),
   });
 
   // Pas de res.json en cas de succès (flux PDF) : l'audit est écrit explicitement.

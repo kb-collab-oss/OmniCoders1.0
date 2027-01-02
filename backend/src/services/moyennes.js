@@ -16,8 +16,18 @@ function categorie(type) {
   return 'evaluation';
 }
 
-function calculerMoyennes(notes) {
-  const parMatiere = new Map();
+// `matieres` : toutes les matières de la classe. Une matière sans note figure au bulletin,
+// et chaque note manquante compte 0 (sauf matière dont l'élève est dispensé).
+function calculerMoyennes(notes, matieres = []) {
+  const parMatiere = new Map(matieres.map((m) => [m.matiere_id, {
+    matiere_id: m.matiere_id,
+    libelle: m.matiere_libelle,
+    coefficient: Number(m.matiere_coefficient),
+    dispense: null,
+    evaluation: [],
+    devoir: [],
+    composition: [],
+  }]));
 
   for (const n of notes) {
     if (!parMatiere.has(n.matiere_id)) {
@@ -25,33 +35,30 @@ function calculerMoyennes(notes) {
         matiere_id: n.matiere_id,
         libelle: n.matiere_libelle,
         coefficient: Number(n.matiere_coefficient),
-        dispense: true,
+        dispense: null,
         evaluation: [],
         devoir: [],
         composition: [],
       });
     }
     const m = parMatiere.get(n.matiere_id);
-    if (n.statut !== 'dispense') m.dispense = false;
+    m.dispense = n.statut === 'dispense' && m.dispense !== false;
     if (n.statut !== 'normale' || n.valeur === null || n.valeur === undefined) continue;
     m[categorie(n.type)].push((Number(n.valeur) / Number(n.bareme)) * 20);
   }
 
   let somme = 0;
   let poids = 0;
-  let incomplete = false;
 
-  const matieres = [...parMatiere.values()].map((m) => {
-    const evaluation = moyenne(m.evaluation);
-    const devoir = moyenne(m.devoir);
-    const composition = moyenne(m.composition);
-    const complete = evaluation !== null && devoir !== null && composition !== null;
-    const resultat = complete ? arrondir(((evaluation + devoir) / 2 + composition * 2) / 3) : null;
-    if (complete) {
+  const lignes = [...parMatiere.values()].map((m) => {
+    const note = (liste) => (liste.length ? moyenne(liste) : m.dispense ? null : 0);
+    const evaluation = note(m.evaluation);
+    const devoir = note(m.devoir);
+    const composition = note(m.composition);
+    const resultat = m.dispense ? null : arrondir(((evaluation + devoir) / 2 + composition * 2) / 3);
+    if (resultat !== null) {
       somme += resultat * m.coefficient;
       poids += m.coefficient;
-    } else if (!m.dispense) {
-      incomplete = true;
     }
     return {
       matiere_id: m.matiere_id,
@@ -64,7 +71,7 @@ function calculerMoyennes(notes) {
     };
   });
 
-  return { matieres, generale: !incomplete && poids > 0 ? arrondir(somme / poids) : null };
+  return { matieres: lignes, generale: poids > 0 ? arrondir(somme / poids) : null };
 }
 
 // Moyenne annuelle : seulement quand les trois trimestres ont une moyenne.

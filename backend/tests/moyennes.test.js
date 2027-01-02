@@ -21,10 +21,20 @@ test('moyenne de matière : ((évaluation + devoir) / 2 + composition x 2) / 3',
   expect(calculerMoyennes(trois(12, 16, 11)).matieres[0].moyenne).toBe(12);
 });
 
-test('une note manquante : matière et moyenne générale incomplètes', () => {
+test('une note manquante compte 0', () => {
   const { matieres, generale } = calculerMoyennes(trois(12, 16, 11).slice(0, 2));
-  expect(matieres[0].moyenne).toBeNull();
-  expect(generale).toBeNull();
+  expect(matieres[0].composition).toBe(0);
+  expect(matieres[0].moyenne).toBe(4.67);
+  expect(generale).toBe(4.67);
+});
+
+test('une matière sans note figure au bulletin avec 0 et compte dans la moyenne', () => {
+  const toutes = [
+    { matiere_id: 1, matiere_libelle: 'A', matiere_coefficient: 1 },
+    { matiere_id: 99, matiere_libelle: 'Z', matiere_coefficient: 1 },
+  ];
+  const { matieres } = calculerMoyennes([], toutes);
+  expect(matieres.map((m) => m.moyenne)).toEqual([0, 0]);
 });
 
 test('moyenne générale pondérée par le coefficient des matières', () => {

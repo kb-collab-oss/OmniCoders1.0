@@ -5,10 +5,6 @@ import { DataState, PageHeader, SelectField, classOptions } from './ui';
 
 const nombre = (n) => (n === null ? '—' : Number(n).toLocaleString('fr-FR', { maximumFractionDigits: 2 }));
 
-const noteTexte = (n) => {
-  const valeur = n.statut !== 'normale' || n.valeur === null ? n.statut : `${nombre(n.valeur)}/${nombre(n.bareme)}`;
-  return `${n.intitule || 'Évaluation'} : ${valeur}`;
-};
 
 export default function NotesPage() {
   const classes = useAsync(listClasses);
@@ -68,34 +64,32 @@ export default function NotesPage() {
             {notes.data?.eleves.map((eleve) => (
               <section className="panel spaced" key={eleve.id}>
                 <h2>{eleve.nom} {eleve.prenom}</h2>
-                {eleve.notes.length === 0 ? (
-                  <p className="muted">Aucune note publiée pour cette période.</p>
-                ) : (
                   <>
                     <div className="table-wrap">
                       <table className="table">
                         <thead>
-                          <tr><th>Matière</th><th>Coef.</th><th>Notes</th><th>Moyenne /20</th></tr>
+                          <tr><th>Matière</th><th>Coef.</th><th>Évaluation /20</th><th>Devoir /20</th><th>Composition /20</th><th>Moyenne /20</th></tr>
                         </thead>
                         <tbody>
                           {eleve.moyennes.matieres.map((m) => (
                             <tr key={m.matiere_id}>
                               <td>{m.libelle}</td>
                               <td>{nombre(m.coefficient)}</td>
-                              <td>{eleve.notes.filter((n) => n.matiere_id === m.matiere_id).map(noteTexte).join(' · ')}</td>
-                              <td>{m.moyenne === null ? 'incomplète' : nombre(m.moyenne)}</td>
+                              <td>{m.evaluation === null ? '—' : nombre(m.evaluation)}</td>
+                              <td>{m.devoir === null ? '—' : nombre(m.devoir)}</td>
+                              <td>{m.composition === null ? '—' : nombre(m.composition)}</td>
+                              <td>{m.moyenne === null ? 'dispensé' : nombre(m.moyenne)}</td>
                             </tr>
                           ))}
                         </tbody>
                       </table>
                     </div>
-                    <p><strong>Moyenne générale : {eleve.moyennes.generale === null ? 'incomplète' : `${nombre(eleve.moyennes.generale)} / 20`}</strong></p>
+                    <p><strong>Moyenne générale du trimestre : {eleve.moyennes.generale === null ? 'incomplète' : `${nombre(eleve.moyennes.generale)} / 20`}</strong></p>
                     {eleve.annuelle != null && <p><strong>Moyenne annuelle : {nombre(eleve.annuelle)} / 20</strong></p>}
                     <button type="button" className="btn btn-primary" onClick={() => bulletin(eleve)}>
                       Télécharger le bulletin (PDF)
                     </button>
                   </>
-                )}
               </section>
             ))}
           </DataState>

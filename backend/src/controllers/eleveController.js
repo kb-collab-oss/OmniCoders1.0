@@ -2,7 +2,7 @@ const pool = require('../config/db');
 const { calculerMoyennes, moyenneAnnuelle } = require('../services/moyennes');
 const logger = require('../config/logger');
 const { persistAudit } = require('../middleware/audit');
-const { ecrireBulletin, completerBulletin } = require('../services/bulletin');
+const { ecrireBulletin, completerBulletin, lireMatieres } = require('../services/bulletin');
 
 const JOURS = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'];
 
@@ -123,12 +123,14 @@ const visibleEleve = (n) => n.type !== 'evaluation';
 // une fois les trois bulletins publiés.
 async function donneesBulletin(eleve, periodes, periode) {
   const lignes = await lireNotesPubliees(eleve.id, periode.id);
+  const matieres = await lireMatieres(pool, eleve.classe_id);
   let annuelle = null;
   if (periodes[2]?.id === periode.id) {
     const generales = [];
     for (const p of periodes.slice(0, 3)) {
       if (!(await bulletinPublie(eleve.classe_id, p.id))) break;
-      generales.push(calculerMoyennes(await lireNotesPubliees(eleve.id, p.id)).generale);
+      const notes = await lireNotesPubliees(eleve.id, p.id);
+      generales.push(notes.length ? calculerMoyennes(notes, matieres).generale : null);
     }
     annuelle = moyenneAnnuelle(generales);
   }
@@ -137,7 +139,7 @@ async function donneesBulletin(eleve, periodes, periode) {
     classeId: eleve.classe_id,
     periodeId: periode.id,
     notes: lignes,
-    moyennes: calculerMoyennes(lignes),
+    moyennes: calculerMoyennes(lignes, matieres),
   });
   return { details, annuelle };
 }
