@@ -11,7 +11,6 @@ import {
   FaChevronDown,
   FaClipboardList,
   FaClock,
-  FaDownload,
   FaEnvelope,
   FaExclamationCircle,
   FaExclamationTriangle,
@@ -85,20 +84,6 @@ const AUTH_STATUT_VARIANT = {
   refusee: 'danger',
 };
 
-const EDT_STATUT_LABELS = {
-  normal: 'Maintenu',
-  annule: 'Cours annulé',
-  deplace: 'Salle modifiée',
-  remplace: 'Remplacement',
-};
-
-const EDT_STATUT_VARIANT = {
-  normal: 'neutral',
-  annule: 'danger',
-  deplace: 'warning',
-  remplace: 'warning',
-};
-
 const VIE_SCOLAIRE_LABELS = {
   recompense: 'Récompense',
   incident: 'Incident',
@@ -125,15 +110,6 @@ function getTodaySchoolDay() {
   return JOURS_SEMAINE.includes(today) ? today : JOURS_SEMAINE[0];
 }
 
-
-function escapeHtml(str) {
-  return String(str ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
 
 function formatFileSize(bytes) {
   if (!bytes || bytes <= 0) return '';
@@ -200,7 +176,6 @@ function normalizeEdtItem(row) {
     matiere: row.matiere || 'Matière',
     enseignant: enseignant || 'Enseignant',
     salle: row.salle || '—',
-    statut: 'normal',
     note_changement:
       row.recurrence && row.recurrence !== 'hebdomadaire' ? row.recurrence : '',
   };
@@ -362,20 +337,6 @@ function buildConversationsFromMessages(recus, envoyes, parentFullName) {
     .sort((a, b) => b.lastDate - a.lastDate);
 }
 
-function buildInitialBulletins(child) {
-  return [
-    {
-      id: `${child.id}-bul-provisoire`,
-      periode: 'Relevé provisoire',
-      annee: '2026-2027',
-      statut: 'en_cours',
-      date_publication: null,
-      mention: null,
-      appreciation_generale: `Relevé généré automatiquement à partir des notes publiées pour ${child.prenom}.`,
-    },
-  ];
-}
-
 function formatDate(iso, withTime = false) {
   if (!iso) return '—';
   const d = new Date(iso);
@@ -409,7 +370,10 @@ function getDeadlineBadge(iso) {
   return { label: `Dans ${diffDays} jours`, variant: 'neutral' };
 }
 
-function formatScore(valeur, bareme) {
+export function formatScore(valeur, bareme, statut) {
+  if (statut === 'absent') return 'Absent';
+  if (statut === 'dispense') return 'Dispensé';
+  if (valeur === null || valeur === undefined || valeur === '') return '—';
   const v = Number(valeur);
   const b = Number(bareme);
   if (Number.isNaN(v) || Number.isNaN(b) || b <= 0) return '—';
@@ -420,27 +384,6 @@ function formatScore(valeur, bareme) {
     ? String(b)
     : b.toFixed(2).replace(/\.?0+$/, '').replace('.', ',');
   return `${cleanV} / ${cleanB}`;
-}
-
-function computeMoyenne(notes) {
-  const valides = notes.filter(
-    (n) => n.valeur !== null && n.valeur !== undefined && Number(n.bareme) > 0
-  );
-  if (valides.length === 0) return null;
-  const totalPoids = valides.reduce(
-    (sum, n) => sum + (Number(n.coefficient) > 0 ? Number(n.coefficient) : 1),
-    0
-  );
-  const total = valides.reduce((sum, n) => {
-    const coeff = Number(n.coefficient) > 0 ? Number(n.coefficient) : 1;
-    return sum + (Number(n.valeur) / Number(n.bareme)) * 20 * coeff;
-  }, 0);
-  return total / totalPoids;
-}
-
-function formatMoyenne(val) {
-  if (val === null || val === undefined || Number.isNaN(val)) return '—';
-  return `${val.toFixed(1).replace('.', ',')} / 20`;
 }
 
 function getInitials(prenom, nom) {
@@ -680,8 +623,8 @@ export default function ParentApp({ onLogout }) {
   const [childrenError, setChildrenError] = useState('');
   const [selectedId, setSelectedId] = useState(null);
 
-  const [notes, setNotes] = useState([]);
-  const [absences, setAbsences] = useState([]);
+  const [notesByChild, setNotesByChild] = useState({});
+  const [absencesByChild, setAbsencesByChild] = useState({});
   const [loadingData, setLoadingData] = useState(false);
   const [dataError, setDataError] = useState('');
 
@@ -719,7 +662,7 @@ export default function ParentApp({ onLogout }) {
   const [edtByChild, setEdtByChild] = useState({});
   const [devoirsByChild, setDevoirsByChild] = useState({});
   const [vieScolaireByChild, setVieScolaireByChild] = useState({});
-  const [bulletinsByChild, setBulletinsByChild] = useState({});
+  const markingReadIdsRef = useRef(new Set());
 
   const [destinataires, setDestinataires] = useState([]);
   const [messagesRecus, setMessagesRecus] = useState([]);
@@ -779,7 +722,7 @@ export default function ParentApp({ onLogout }) {
   async function loadCommunication(signal) {
     setLoadingComm(true);
     try {
-      const [destRes, recRes, envRes, circRes] = await Promise.all([
+      const results = await Promise.allSettled([
         api.get('/parent/destinataires'),
         api.get('/parent/messages/recus', { params: { circulaire: 'false' } }),
         api.get('/parent/messages/envoyes'),
@@ -787,23 +730,48 @@ export default function ParentApp({ onLogout }) {
       ]);
       if (signal?.cancelled) return;
 
-      const destList = Array.isArray(destRes.data) ? destRes.data : [];
-      setDestinataires(destList);
-      setNewMsgRecipient((prev) => {
-        if (prev && destList.some((d) => String(d.id) === String(prev))) return prev;
-        return destList.length > 0 ? String(destList[0].id) : '';
-      });
-      setMessagesRecus(Array.isArray(recRes.data) ? recRes.data : []);
-      setMessagesEnvoyes(Array.isArray(envRes.data) ? envRes.data : []);
-      setCirculaires(
-        (Array.isArray(circRes.data) ? circRes.data : []).map(normalizeCirculaireItem)
-      );
-    } catch (err) {
-      if (signal?.cancelled) return;
-      const msg =
-        err.response?.data?.error ||
-        'Impossible de charger la messagerie et les circulaires.';
-      toast.error(msg);
+      const [destRes, recRes, envRes, circRes] = results;
+
+      if (destRes.status === 'fulfilled') {
+        const destList = Array.isArray(destRes.value.data) ? destRes.value.data : [];
+        setDestinataires(destList);
+        setNewMsgRecipient((prev) => {
+          if (prev && destList.some((d) => String(d.id) === String(prev))) return prev;
+          return destList.length > 0 ? String(destList[0].id) : '';
+        });
+      }
+      if (recRes.status === 'fulfilled') {
+        setMessagesRecus(Array.isArray(recRes.value.data) ? recRes.value.data : []);
+      }
+      if (envRes.status === 'fulfilled') {
+        setMessagesEnvoyes(Array.isArray(envRes.value.data) ? envRes.value.data : []);
+      }
+      if (circRes.status === 'fulfilled') {
+        setCirculaires(
+          (Array.isArray(circRes.value.data) ? circRes.value.data : []).map(
+            normalizeCirculaireItem
+          )
+        );
+      }
+
+      const labels = [
+        'destinataires',
+        'messages reçus',
+        'messages envoyés',
+        'circulaires',
+      ];
+      const failed = results
+        .map((r, i) => (r.status === 'rejected' ? labels[i] : null))
+        .filter(Boolean);
+
+      if (failed.length === results.length) {
+        const msg =
+          results[0].reason?.response?.data?.error ||
+          'Impossible de charger la messagerie et les circulaires.';
+        toast.error(msg);
+      } else if (failed.length > 0) {
+        toast.error(`Chargement partiel impossible (${failed.join(', ')}).`);
+      }
     } finally {
       if (!signal?.cancelled) setLoadingComm(false);
     }
@@ -832,7 +800,7 @@ export default function ParentApp({ onLogout }) {
     setSignForbidden(false);
 
     try {
-      const [nRes, aRes, dRes, edtRes, authRes, incRes] = await Promise.all([
+      const results = await Promise.allSettled([
         api.get(`/parent/eleves/${eleveId}/notes`),
         api.get(`/parent/eleves/${eleveId}/absences`),
         api.get(`/parent/eleves/${eleveId}/devoirs`),
@@ -842,35 +810,74 @@ export default function ParentApp({ onLogout }) {
       ]);
       if (signal?.cancelled) return;
 
-      setNotes(Array.isArray(nRes.data) ? nRes.data : []);
-      setAbsences(Array.isArray(aRes.data) ? aRes.data : []);
-      setDevoirsByChild((prev) => ({
-        ...prev,
-        [eleveId]: (Array.isArray(dRes.data) ? dRes.data : []).map(normalizeDevoirItem),
-      }));
-      setEdtByChild((prev) => ({
-        ...prev,
-        [eleveId]: (Array.isArray(edtRes.data) ? edtRes.data : []).map(normalizeEdtItem),
-      }));
-      setAutorisationsByChild((prev) => ({
-        ...prev,
-        [eleveId]: (Array.isArray(authRes.data) ? authRes.data : []).map(
-          normalizeAutorisationItem
-        ),
-      }));
-      setVieScolaireByChild((prev) => ({
-        ...prev,
-        [eleveId]: (Array.isArray(incRes.data) ? incRes.data : []).map(
-          normalizeIncidentItem
-        ),
-      }));
-    } catch (err) {
-      if (signal?.cancelled) return;
-      const msg =
-        err.response?.data?.error ||
-        'Impossible de charger les données scolaires de cet enfant.';
-      setDataError(msg);
-      toast.error(msg);
+      const [nRes, aRes, dRes, edtRes, authRes, incRes] = results;
+
+      if (nRes.status === 'fulfilled') {
+        setNotesByChild((prev) => ({
+          ...prev,
+          [eleveId]: Array.isArray(nRes.value.data) ? nRes.value.data : [],
+        }));
+      }
+      if (aRes.status === 'fulfilled') {
+        setAbsencesByChild((prev) => ({
+          ...prev,
+          [eleveId]: Array.isArray(aRes.value.data) ? aRes.value.data : [],
+        }));
+      }
+      if (dRes.status === 'fulfilled') {
+        setDevoirsByChild((prev) => ({
+          ...prev,
+          [eleveId]: (Array.isArray(dRes.value.data) ? dRes.value.data : []).map(
+            normalizeDevoirItem
+          ),
+        }));
+      }
+      if (edtRes.status === 'fulfilled') {
+        setEdtByChild((prev) => ({
+          ...prev,
+          [eleveId]: (Array.isArray(edtRes.value.data) ? edtRes.value.data : []).map(
+            normalizeEdtItem
+          ),
+        }));
+      }
+      if (authRes.status === 'fulfilled') {
+        setAutorisationsByChild((prev) => ({
+          ...prev,
+          [eleveId]: (Array.isArray(authRes.value.data) ? authRes.value.data : []).map(
+            normalizeAutorisationItem
+          ),
+        }));
+      }
+      if (incRes.status === 'fulfilled') {
+        setVieScolaireByChild((prev) => ({
+          ...prev,
+          [eleveId]: (Array.isArray(incRes.value.data) ? incRes.value.data : []).map(
+            normalizeIncidentItem
+          ),
+        }));
+      }
+
+      const labels = [
+        'notes',
+        'absences',
+        'devoirs',
+        'emploi du temps',
+        'autorisations',
+        'vie scolaire',
+      ];
+      const failed = results
+        .map((r, i) => (r.status === 'rejected' ? labels[i] : null))
+        .filter(Boolean);
+
+      if (failed.length === results.length) {
+        const msg =
+          results[0].reason?.response?.data?.error ||
+          'Impossible de charger les données scolaires de cet enfant.';
+        setDataError(msg);
+        toast.error(msg);
+      } else if (failed.length > 0) {
+        toast.error(`Chargement partiel impossible (${failed.join(', ')}).`);
+      }
     } finally {
       if (!signal?.cancelled) setLoadingData(false);
     }
@@ -884,16 +891,6 @@ export default function ParentApp({ onLogout }) {
       signal.cancelled = true;
     };
   }, [selectedId]);
-
-  // 3. Initialiser le relevé provisoire pour l'enfant actif
-  useEffect(() => {
-    if (!selected) return;
-    setBulletinsByChild((prev) =>
-      prev[selected.id]
-        ? prev
-        : { ...prev, [selected.id]: buildInitialBulletins(selected) }
-    );
-  }, [selected]);
 
   // Fermer le panneau notifications au clic extérieur ou Escape
   useEffect(() => {
@@ -933,6 +930,16 @@ export default function ParentApp({ onLogout }) {
   }, [signTarget]);
 
   // --- Données dérivées ---
+  const notes = useMemo(
+    () => (selected ? notesByChild[selected.id] || [] : []),
+    [notesByChild, selected]
+  );
+
+  const absences = useMemo(
+    () => (selected ? absencesByChild[selected.id] || [] : []),
+    [absencesByChild, selected]
+  );
+
   const absencesAJustifier = useMemo(
     () =>
       absences.filter(
@@ -966,8 +973,6 @@ export default function ParentApp({ onLogout }) {
     absencesJustifiees,
   ]);
 
-  const moyenneGenerale = useMemo(() => computeMoyenne(notes), [notes]);
-
   const matieresStats = useMemo(() => {
     const map = new Map();
     notes.forEach((n) => {
@@ -979,7 +984,6 @@ export default function ParentApp({ onLogout }) {
       .map(([matiere, list]) => ({
         matiere,
         count: list.length,
-        moyenne: computeMoyenne(list),
       }))
       .sort((a, b) => a.matiere.localeCompare(b.matiere, 'fr'));
   }, [notes]);
@@ -989,19 +993,9 @@ export default function ParentApp({ onLogout }) {
     return notes.filter((n) => (n.matiere || 'Autre') === matiereFilter);
   }, [notes, matiereFilter]);
 
-  const bulletins = useMemo(
-    () => (selected ? bulletinsByChild[selected.id] || [] : []),
-    [bulletinsByChild, selected]
-  );
-
   const emploiDuTemps = useMemo(
     () => (selected ? edtByChild[selected.id] || [] : []),
     [edtByChild, selected]
-  );
-
-  const edtChangements = useMemo(
-    () => emploiDuTemps.filter((s) => s.statut !== 'normal'),
-    [emploiDuTemps]
   );
 
   const todayDay = getTodaySchoolDay();
@@ -1122,106 +1116,6 @@ export default function ParentApp({ onLogout }) {
   const totalAlerts =
     absencesAJustifier.length + autorisationsASigner.length + totalMessagerieUnread;
 
-  // --- Export Bulletin PDF (impression navigateur → Enregistrer en PDF) ---
-  function handleDownloadBulletinPDF(bulletin) {
-    if (!selected) return;
-
-    const rowsHtml =
-      matieresStats.length > 0
-        ? matieresStats
-            .map(
-              (m) => `
-                <tr>
-                  <td><strong>${escapeHtml(m.matiere)}</strong></td>
-                  <td>${m.count}</td>
-                  <td><strong>${escapeHtml(formatMoyenne(m.moyenne))}</strong></td>
-                </tr>`
-            )
-            .join('')
-        : `<tr><td colspan="3" style="text-align:center;color:#64748b;">Aucune note publiée sur cette période.</td></tr>`;
-
-    const html = `<!doctype html>
-<html lang="fr">
-<head>
-  <meta charset="utf-8" />
-  <title>Bulletin ${escapeHtml(bulletin.periode)} - ${escapeHtml(selected.prenom)} ${escapeHtml(selected.nom)}</title>
-  <style>
-    body { font-family: Inter, Arial, sans-serif; color: #0f172a; margin: 32px; line-height: 1.5; }
-    .header { background: #1e3a8a; color: #ffffff; padding: 20px 24px; border-radius: 10px; display: flex; justify-content: space-between; align-items: center; }
-    .header h1 { margin: 0; font-size: 20px; }
-    .header p { margin: 4px 0 0; font-size: 13px; color: #dbeafe; }
-    .meta { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 20px 0; padding: 14px; border: 1px solid #e2e8f0; border-radius: 8px; background: #f8fafc; font-size: 13px; }
-    .meta strong { display: block; color: #1e3a8a; font-size: 11px; text-transform: uppercase; }
-    table { width: 100%; border-collapse: collapse; margin-top: 16px; font-size: 13.5px; }
-    th { background: #eff6ff; color: #1e3a8a; text-align: left; padding: 10px 12px; border-bottom: 2px solid #bfdbfe; }
-    td { padding: 10px 12px; border-bottom: 1px solid #e2e8f0; }
-    .summary { margin-top: 20px; padding: 16px; border: 1px solid #bfdbfe; background: #eff6ff; border-radius: 8px; }
-    .summary p { margin: 4px 0; font-size: 13.5px; }
-    .footer { margin-top: 28px; font-size: 11.5px; color: #64748b; display: flex; justify-content: space-between; border-top: 1px solid #e2e8f0; padding-top: 12px; }
-    @media print { body { margin: 16px; } .header { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
-  </style>
-</head>
-<body>
-  <div class="header">
-    <div>
-      <h1>ÉduConnect — Bulletin Scolaire</h1>
-      <p>${escapeHtml(bulletin.periode)} · Année scolaire ${escapeHtml(bulletin.annee)}</p>
-    </div>
-    <div style="text-align:right;font-size:13px;">
-      <strong>Moyenne générale</strong><br />
-      <span style="font-size:18px;font-weight:700;">${escapeHtml(formatMoyenne(moyenneGenerale))}</span>
-    </div>
-  </div>
-
-  <div class="meta">
-    <div><strong>Élève</strong>${escapeHtml(selected.prenom)} ${escapeHtml(selected.nom)}</div>
-    <div><strong>Classe</strong>${escapeHtml(selected.classe || 'Non renseignée')}</div>
-    <div><strong>Matricule</strong>${escapeHtml(selected.matricule || '—')}</div>
-  </div>
-
-  <table>
-    <thead>
-      <tr>
-        <th>Matière</th>
-        <th>Évaluations</th>
-        <th>Moyenne</th>
-      </tr>
-    </thead>
-    <tbody>${rowsHtml}</tbody>
-  </table>
-
-  <div class="summary">
-    <p><strong>Appréciation du conseil de classe :</strong> ${escapeHtml(bulletin.appreciation_generale)}</p>
-    ${bulletin.mention ? `<p><strong>Mention :</strong> ${escapeHtml(bulletin.mention)}</p>` : ''}
-  </div>
-
-  <div class="footer">
-    <span>Document généré depuis l’Espace Parent ÉduConnect</span>
-    <span>Édité le ${escapeHtml(formatDate(new Date().toISOString(), true))}</span>
-  </div>
-</body>
-</html>`;
-
-    const win = window.open('', '_blank', 'width=880,height=720');
-    if (win) {
-      win.document.open();
-      win.document.write(html);
-      win.document.close();
-      win.focus();
-      setTimeout(() => win.print(), 250);
-      toast.success(`Bulletin ${bulletin.periode} prêt pour l’enregistrement PDF.`);
-    } else {
-      const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `bulletin-${selected.prenom}-${bulletin.periode.toLowerCase().replace(/\s+/g, '-')}.html`;
-      a.click();
-      URL.revokeObjectURL(url);
-      toast.success('Bulletin téléchargé (ouvrez-le pour imprimer en PDF).');
-    }
-  }
-
   // --- Actions réelles (Backend) ---
   function handleJustifFileChange(absenceId, e) {
     const file = e.target.files?.[0];
@@ -1252,6 +1146,8 @@ export default function ParentApp({ onLogout }) {
 
   async function handleJustifier(e, absenceId) {
     e.preventDefault();
+    const targetEleveId = selectedId;
+    if (!targetEleveId) return;
     const motif = (motifs[absenceId] || '').trim();
     const file = justifFiles[absenceId] || null;
 
@@ -1268,13 +1164,13 @@ export default function ParentApp({ onLogout }) {
         formData.append('motif_justification', motif);
         formData.append('justificatif', file);
         res = await api.post(
-          `/parent/eleves/${selectedId}/absences/${absenceId}/justifier`,
+          `/parent/eleves/${targetEleveId}/absences/${absenceId}/justifier`,
           formData,
           { headers: { 'Content-Type': 'multipart/form-data' } }
         );
       } else {
         res = await api.post(
-          `/parent/eleves/${selectedId}/absences/${absenceId}/justifier`,
+          `/parent/eleves/${targetEleveId}/absences/${absenceId}/justifier`,
           { motif_justification: motif }
         );
       }
@@ -1283,9 +1179,12 @@ export default function ParentApp({ onLogout }) {
         ? { ...res.data, piece_jointe_nom: res.data.piece_jointe_nom || file.name }
         : res.data;
 
-      setAbsences((prev) =>
-        prev.map((a) => (a.id === absenceId ? updated : a))
-      );
+      setAbsencesByChild((prev) => ({
+        ...prev,
+        [targetEleveId]: (prev[targetEleveId] || []).map((a) =>
+          a.id === absenceId ? updated : a
+        ),
+      }));
       setMotifs((prev) => ({ ...prev, [absenceId]: '' }));
       clearJustifFile(absenceId);
       toast.success(
@@ -1317,14 +1216,13 @@ export default function ParentApp({ onLogout }) {
         { responseType: 'blob' }
       );
       const blobUrl = URL.createObjectURL(res.data);
-      const win = window.open(blobUrl, '_blank', 'noopener,noreferrer');
-      if (!win) {
-        const a = document.createElement('a');
-        a.href = blobUrl;
-        a.download = filename || `justificatif-${absenceId}`;
-        a.click();
-      }
-      setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
+      const a = document.createElement('a');
+      a.href = blobUrl;
+      a.download = filename || `justificatif-${absenceId}`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 10000);
     } catch (err) {
       const msg =
         err.response?.data?.error ||
@@ -1399,13 +1297,15 @@ export default function ParentApp({ onLogout }) {
     }
   }
 
-  async function selectConversation(convId) {
-    setActiveConvId(convId);
-    setComposeOpen(false);
-    const conv = conversations.find((c) => c.id === convId);
+  async function markConversationRead(conv) {
     if (!conv || !conv.unreadMessageIds.length) return;
 
-    const idsToMark = [...conv.unreadMessageIds];
+    const idsToMark = conv.unreadMessageIds.filter(
+      (id) => !markingReadIdsRef.current.has(id)
+    );
+    if (!idsToMark.length) return;
+
+    idsToMark.forEach((id) => markingReadIdsRef.current.add(id));
     const nowIso = new Date().toISOString();
     setMessagesRecus((prev) =>
       prev.map((m) =>
@@ -1415,9 +1315,41 @@ export default function ParentApp({ onLogout }) {
       )
     );
 
-    await Promise.allSettled(
+    const results = await Promise.allSettled(
       idsToMark.map((id) => api.patch(`/parent/messages/${id}/lu`))
     );
+    idsToMark.forEach((id) => markingReadIdsRef.current.delete(id));
+
+    const failedIds = idsToMark.filter(
+      (_, idx) => results[idx].status === 'rejected'
+    );
+    if (failedIds.length > 0) {
+      setMessagesRecus((prev) =>
+        prev.map((m) =>
+          failedIds.includes(m.id)
+            ? { ...m, lu: false, date_lecture: null }
+            : m
+        )
+      );
+    }
+  }
+
+  useEffect(() => {
+    if (
+      tab === 'messagerie' &&
+      msgSubTab === 'echanges' &&
+      !composeOpen &&
+      activeConversation?.unreadMessageIds?.length > 0
+    ) {
+      markConversationRead(activeConversation);
+    }
+  }, [tab, msgSubTab, composeOpen, activeConversation]);
+
+  async function selectConversation(convId) {
+    setActiveConvId(convId);
+    setComposeOpen(false);
+    const conv = conversations.find((c) => c.id === convId);
+    await markConversationRead(conv);
   }
 
   async function handleReplySubmit(e) {
@@ -1981,12 +1913,12 @@ export default function ParentApp({ onLogout }) {
                         <FaGraduationCap />
                       </span>
                       <span className="p-kpi__body">
-                        <span className="p-kpi__label">Moyenne générale</span>
-                        <span className="p-kpi__value">
-                          {formatMoyenne(moyenneGenerale)}
-                        </span>
+                        <span className="p-kpi__label">Notes publiées</span>
+                        <span className="p-kpi__value">{notes.length}</span>
                         <span className="p-kpi__hint">
-                          Sur {notes.length} note{notes.length > 1 ? 's' : ''} publiée{notes.length > 1 ? 's' : ''}
+                          {matieresStats.length > 0
+                            ? `Dans ${matieresStats.length} matière${matieresStats.length > 1 ? 's' : ''}`
+                            : 'Aucune note publiée'}
                         </span>
                       </span>
                     </button>
@@ -2109,7 +2041,7 @@ export default function ParentApp({ onLogout }) {
                                 </p>
                               </div>
                               <div className="p-score-chip">
-                                {formatScore(n.valeur, n.bareme)}
+                                {formatScore(n.valeur, n.bareme, n.statut)}
                               </div>
                             </li>
                           ))}
@@ -2230,14 +2162,6 @@ export default function ParentApp({ onLogout }) {
                                   <span className="p-date">
                                     {slot.heure_debut} – {slot.heure_fin}
                                   </span>
-                                  {slot.statut !== 'normal' && (
-                                    <StatusBadge
-                                      variant={EDT_STATUT_VARIANT[slot.statut]}
-                                      icon={FaExclamationTriangle}
-                                    >
-                                      {EDT_STATUT_LABELS[slot.statut]}
-                                    </StatusBadge>
-                                  )}
                                 </div>
                                 <p className="p-feed__desc">
                                   {slot.enseignant} · {slot.salle}
@@ -2300,15 +2224,15 @@ export default function ParentApp({ onLogout }) {
               {/* ================= VUE 2 : NOTES & BULLETINS PDF ================= */}
               {tab === 'notes' && (
                 <div className="p-stack">
-                  {/* Synthèse moyennes par matière */}
+                  {/* Synthèse notes par matière */}
                   {matieresStats.length > 0 && (
-                    <section className="p-card" aria-label="Moyennes par matière">
+                    <section className="p-card" aria-label="Notes par matière">
                       <div className="p-card__head">
                         <h2 className="p-card__title">
-                          <FaGraduationCap aria-hidden="true" /> Moyennes par matière
+                          <FaGraduationCap aria-hidden="true" /> Notes par matière
                         </h2>
                         <span className="p-moyenne-pill">
-                          Moyenne générale : <strong>{formatMoyenne(moyenneGenerale)}</strong>
+                          Total : <strong>{notes.length} note{notes.length > 1 ? 's' : ''}</strong>
                         </span>
                       </div>
 
@@ -2328,11 +2252,9 @@ export default function ParentApp({ onLogout }) {
                               }
                             >
                               <span className="p-subject-card__name">{m.matiere}</span>
-                              <span className="p-subject-card__avg">
-                                {formatMoyenne(m.moyenne)}
-                              </span>
+                              <span className="p-subject-card__avg">{m.count}</span>
                               <span className="p-subject-card__count">
-                                {m.count} évaluation{m.count > 1 ? 's' : ''}
+                                évaluation{m.count > 1 ? 's' : ''}
                               </span>
                             </button>
                           );
@@ -2400,7 +2322,7 @@ export default function ParentApp({ onLogout }) {
                                 </td>
                                 <td data-label="Note">
                                   <span className="p-score-chip p-score-chip--sm">
-                                    {formatScore(n.valeur, n.bareme)}
+                                    {formatScore(n.valeur, n.bareme, n.statut)}
                                   </span>
                                 </td>
                                 <td data-label="Appréciation" className="p-table__desc">
@@ -2414,67 +2336,22 @@ export default function ParentApp({ onLogout }) {
                     )}
                   </section>
 
-                  {/* Bulletins PDF par période */}
+                  {/* Bulletins scolaires */}
                   <section className="p-card" aria-labelledby="bulletins-title">
                     <div className="p-card__head p-card__head--wrap">
                       <div>
                         <h2 id="bulletins-title" className="p-card__title">
-                          <FaFilePdf aria-hidden="true" /> Bulletins scolaires (PDF)
+                          <FaFilePdf aria-hidden="true" /> Bulletins scolaires
                         </h2>
                         <p className="p-card__sub">
-                          Téléchargez ou imprimez les bulletins périodiques de {selected.prenom} {selected.nom}.
+                          Les bulletins périodiques officiels de {selected.prenom} {selected.nom} apparaîtront ici dès leur publication par l’administration.
                         </p>
                       </div>
                     </div>
 
-                    <div className="p-auth-grid">
-                      {bulletins.map((bul) => (
-                        <article key={bul.id} className="p-auth-card">
-                          <div className="p-auth-card__head">
-                            <span className="p-subject-tag">{bul.annee}</span>
-                            <StatusBadge
-                              variant={bul.statut === 'valide' ? 'success' : 'warning'}
-                              icon={bul.statut === 'valide' ? FaCheckCircle : FaClock}
-                            >
-                              {bul.statut === 'valide' ? 'Validé' : 'Période en cours'}
-                            </StatusBadge>
-                          </div>
-
-                          <h3 className="p-auth-card__title">{bul.periode}</h3>
-                          <p className="p-auth-card__desc">{bul.appreciation_generale}</p>
-
-                          <dl className="p-auth-meta">
-                            <div>
-                              <dt>Moyenne</dt>
-                              <dd>{formatMoyenne(moyenneGenerale)}</dd>
-                            </div>
-                            {bul.mention && (
-                              <div>
-                                <dt>Mention</dt>
-                                <dd>{bul.mention}</dd>
-                              </div>
-                            )}
-                            {bul.date_publication && (
-                              <div>
-                                <dt>Publié le</dt>
-                                <dd>{formatDate(bul.date_publication)}</dd>
-                              </div>
-                            )}
-                          </dl>
-
-                          <div className="p-auth-card__actions">
-                            <button
-                              type="button"
-                              className="p-btn p-btn--navy p-btn--sm"
-                              onClick={() => handleDownloadBulletinPDF(bul)}
-                            >
-                              <FaDownload aria-hidden="true" />
-                              <span>Télécharger en PDF</span>
-                            </button>
-                          </div>
-                        </article>
-                      ))}
-                    </div>
+                    <p className="p-empty-inline">
+                      Aucun bulletin officiel publié pour le moment.
+                    </p>
                   </section>
                 </div>
               )}
@@ -2494,9 +2371,6 @@ export default function ParentApp({ onLogout }) {
                     >
                       <FaCalendarAlt aria-hidden="true" />
                       <span>Emploi du temps</span>
-                      {edtChangements.length > 0 && (
-                        <span className="p-count-chip">{edtChangements.length}</span>
-                      )}
                     </button>
                     <button
                       type="button"
@@ -2563,24 +2437,6 @@ export default function ParentApp({ onLogout }) {
                         </span>
                       </div>
 
-                      {edtChangements.length > 0 && (
-                        <div className="p-banner p-banner--warning p-mb-16" role="status">
-                          <FaExclamationTriangle aria-hidden="true" />
-                          <p>
-                            <strong>
-                              {edtChangements.length} modification
-                              {edtChangements.length > 1 ? 's' : ''} cette semaine :
-                            </strong>{' '}
-                            {edtChangements
-                              .map(
-                                (c) =>
-                                  `${c.jour} ${c.heure_debut} (${c.matiere} : ${EDT_STATUT_LABELS[c.statut].toLowerCase()})`
-                              )
-                              .join(' · ')}
-                          </p>
-                        </div>
-                      )}
-
                       {emploiDuTemps.length === 0 ? (
                         <div className="p-all-clear">
                           <FaCheckCircle aria-hidden="true" />
@@ -2641,13 +2497,7 @@ export default function ParentApp({ onLogout }) {
                                               return (
                                                 <div
                                                   key={slot.id}
-                                                  className={`p-edt-entry ${
-                                                    slot.statut === 'annule'
-                                                      ? 'is-cancelled'
-                                                      : slot.statut !== 'normal'
-                                                      ? 'is-changed'
-                                                      : ''
-                                                  }`}
+                                                  className="p-edt-entry"
                                                 >
                                                   <div className="p-edt-entry__top">
                                                     <span className={`p-edt-type p-edt-type--${typeKey}`}>
@@ -2663,14 +2513,6 @@ export default function ParentApp({ onLogout }) {
                                                     ({slot.enseignant})
                                                   </p>
 
-                                                  {slot.statut !== 'normal' && (
-                                                    <p className="p-edt-entry__status">
-                                                      {EDT_STATUT_LABELS[slot.statut]}
-                                                      {slot.note_changement
-                                                        ? ` · ${slot.note_changement}`
-                                                        : ''}
-                                                    </p>
-                                                  )}
                                                 </div>
                                               );
                                             })}
@@ -2716,13 +2558,7 @@ export default function ParentApp({ onLogout }) {
                               return (
                                 <li
                                   key={slot.id}
-                                  className={`p-absence-card ${
-                                    slot.statut === 'annule'
-                                      ? 'p-edt-day-card--cancelled'
-                                      : slot.statut !== 'normal'
-                                      ? 'p-edt-day-card--changed'
-                                      : ''
-                                  }`}
+                                  className="p-absence-card"
                                 >
                                   <div className="p-absence-card__top">
                                     <div className="p-absence-card__title-group">
@@ -2734,14 +2570,6 @@ export default function ParentApp({ onLogout }) {
                                       </strong>
                                       <span className="p-edt-room">{slot.salle}</span>
                                     </div>
-                                    {slot.statut !== 'normal' && (
-                                      <StatusBadge
-                                        variant={EDT_STATUT_VARIANT[slot.statut]}
-                                        icon={FaExclamationTriangle}
-                                      >
-                                        {EDT_STATUT_LABELS[slot.statut]}
-                                      </StatusBadge>
-                                    )}
                                   </div>
                                   <p className="p-action-row__title">
                                     {slot.matiere}{' '}
