@@ -106,9 +106,10 @@ describe('Élèves, parents, classes et affectations', () => {
   it('crée une affectation enseignant / classe / matière', async () => {
     admin.createAffectation.mockResolvedValue({});
     renderAt('/admin/classes');
-    await userEvent.selectOptions(await screen.findByLabelText('Enseignant'), '1');
+    await userEvent.selectOptions(await screen.findByLabelText('Matière'), '3');
     await userEvent.selectOptions(screen.getByLabelText('Classe', { selector: '#aff-classe' }), '2');
-    await userEvent.selectOptions(screen.getByLabelText('Matière'), '3');
+    await userEvent.click(screen.getByLabelText('Enseignant'));
+    await userEvent.click(await screen.findByRole('option', { name: 'Mansouri Nadia' }));
     await userEvent.click(screen.getByRole('button', { name: 'Affecter' }));
     expect(admin.createAffectation).toHaveBeenCalledWith({ enseignantId: 1, classeId: 2, matiereId: 3, annee_scolaire: '2026-2027' });
   });
@@ -152,27 +153,24 @@ describe('Emploi du temps', () => {
     admin.addCreneau.mockRejectedValue(new ApiError('Conflit : Nadia Mansouri enseigne déjà à cette heure (classe 6B).', 409));
     renderAt('/admin/emploi-du-temps');
     await screen.findByText('Physique', { selector: 'strong' });
+    await userEvent.selectOptions(screen.getByLabelText('Créneau'), '08:00-09:00');
     await userEvent.selectOptions(screen.getByLabelText('Matière'), '2');
-    await userEvent.selectOptions(screen.getByLabelText('Enseignant'), '1');
+    await userEvent.click(screen.getByLabelText('Enseignant'));
+    await userEvent.click(await screen.findByRole('option', { name: 'Mansouri Nadia' }));
     await userEvent.type(screen.getByLabelText('Salle'), 'S12');
     await userEvent.click(screen.getByRole('button', { name: 'Ajouter le cours' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Conflit');
   });
 
-  it('refuse un cours dont la fin précède le début sans appeler le serveur', async () => {
+  it('refuse un cours sans créneau sans appeler le serveur', async () => {
     admin.getEmploiDuTemps.mockResolvedValue(EDT());
     renderAt('/admin/emploi-du-temps');
     await screen.findByText('Physique', { selector: 'strong' });
-    const fin = screen.getByLabelText('Fin');
-    await userEvent.clear(fin);
-    await userEvent.type(fin, '07:00');
-    await userEvent.selectOptions(screen.getByLabelText('Matière'), '2');
-    await userEvent.selectOptions(screen.getByLabelText('Enseignant'), '1');
-    await userEvent.type(screen.getByLabelText('Salle'), 'S1');
     await userEvent.click(screen.getByRole('button', { name: 'Ajouter le cours' }));
-    expect(await screen.findByText(/après le début/)).toBeInTheDocument();
+    expect(await screen.findByText('Choisissez un créneau.')).toBeInTheDocument();
     expect(admin.addCreneau).not.toHaveBeenCalled();
   });
+
 });
 
 describe('Justificatifs d’absence', () => {

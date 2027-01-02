@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { createAffectation, createClass, deleteAffectation, listAffectations, listClasses, listEnseignants, listMatieres } from '../services/adminService';
 import TextField from '../components/TextField';
 import Matieres, { matiereOptions } from './Matieres';
+import TeacherField from './TeacherField';
 import useAsync from './useAsync';
 import { DataState, PageHeader, SelectField, anneeScolaire, classOptions } from './ui';
 
@@ -82,7 +83,7 @@ function Assignments({ classes, matieres }) {
   const [removing, setRemoving] = useState(null);
 
   const change = (e) => {
-    setValues((v) => ({ ...v, [e.target.name]: e.target.value }));
+    setValues((v) => ({ ...v, [e.target.name]: e.target.value, ...(e.target.name === 'matiereId' && { enseignantId: '' }) }));
     setErrors((er) => ({ ...er, [e.target.name]: undefined }));
     setServerError('');
   };
@@ -125,11 +126,11 @@ function Assignments({ classes, matieres }) {
     <section className="panel spaced" aria-labelledby="aff-title">
       <h2 id="aff-title">Affectations des enseignants</h2>
       <form onSubmit={handleSubmit} noValidate className="inline-form">
-        <SelectField label="Enseignant" name="enseignantId" id="aff-ens" value={values.enseignantId} onChange={change} placeholder="Choisir…" error={errors.enseignantId}
-          options={(teachers.data?.items ?? []).map((t) => ({ value: String(t.id), label: `${t.prenom} ${t.nom}` }))} />
+        
         <SelectField label="Classe" name="classeId" id="aff-classe" value={values.classeId} onChange={change} placeholder="Choisir…" error={errors.classeId} options={classOptions(classes)} />
         <SelectField label="Matière" name="matiereId" id="aff-matiere" value={values.matiereId} onChange={change} placeholder="Choisir…" error={errors.matiereId}
           options={matiereOptions(matieres)} />
+        <TeacherField id="aff-ens" teachers={teachers.data?.items ?? []} matiere={(matieres ?? []).find((m) => String(m.id) === values.matiereId)?.libelle} value={values.enseignantId} onChange={change} error={errors.enseignantId} />
         <TextField label="Année scolaire" name="annee_scolaire" value={values.annee_scolaire} onChange={change} />
         <div className="form-actions">
           <button type="submit" className="btn btn-primary" disabled={saving}>
