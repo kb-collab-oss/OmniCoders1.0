@@ -124,7 +124,7 @@ const listParents = route(async (req, res) => {
 
 const listEnseignants = route(async (req, res) => {
   const { rows } = await pool.query(
-    'SELECT id, prenom, nom FROM enseignant WHERE etablissement_id = $1 ORDER BY nom, prenom',
+    'SELECT id, prenom, nom, specialites FROM enseignant WHERE etablissement_id = $1 ORDER BY nom, prenom',
     [req.user.etablissement_id]
   );
   res.json({ items: rows });
