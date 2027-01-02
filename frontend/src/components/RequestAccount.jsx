@@ -30,6 +30,15 @@ const SPECIALITES_COMMUNES = [
 const REGEX_NOM = /^[A-Za-zÀ-ÖØ-öø-ÿ' -]{2,50}$/;
 // Email standard
 const REGEX_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+// Même liste que backend/src/utils/emailDomaine.js
+const DOMAINES_AUTORISES = [
+  'gmail.com', 'gmail.fr',
+  'outlook.com', 'outlook.fr',
+  'hotmail.com', 'hotmail.fr',
+  'live.com', 'live.fr',
+  'yahoo.com', 'yahoo.fr',
+  'icloud.com',
+];
 // Mobile algérien : 0[5-7] + 8 chiffres = 10 chiffres
 const REGEX_TEL_DZ = /^0[567]\d{8}$/;
 
@@ -42,16 +51,25 @@ function estNomValide(nom) {
 }
 
 function estEmailValide(email) {
-  return typeof email === 'string' && REGEX_EMAIL.test(email.trim());
+  if (typeof email !== 'string' || !REGEX_EMAIL.test(email.trim())) return false;
+  return DOMAINES_AUTORISES.includes(email.trim().toLowerCase().split('@')[1]);
 }
 
 function estTelAlgerienValide(tel) {
   return REGEX_TEL_DZ.test(normaliserTel(tel));
 }
 
+// Mêmes tranches d'âge que backend/src/utils/demandeValidation.js
+const AGES = {
+  eleve: { min: 5, max: 20 },
+  parent: { min: 18, max: 100 },
+  enseignant: { min: 18, max: 65 },
+  administration: { min: 18, max: 65 },
+};
+
 // Retourne null si valide, sinon message d'erreur
-function verifierDateNaissance(dateStr, ageMin = 18, ageMax = 70) {
-  if (!dateStr) return null;
+function verifierDateNaissance(dateStr, ageMin, ageMax) {
+  if (!dateStr) return 'La date de naissance est obligatoire';
   const d = new Date(`${dateStr}T00:00:00Z`);
   if (Number.isNaN(d.getTime())) return 'Date invalide';
 
@@ -134,28 +152,28 @@ export default function RequestAccount({ onBack }) {
     if (!form.etablissement_code) e.etablissement_code = 'Sélectionnez un établissement';
     if (!estNomValide(form.nom)) e.nom = 'Nom invalide (2-50 lettres, sans chiffres)';
     if (!estNomValide(form.prenom)) e.prenom = 'Prénom invalide (2-50 lettres, sans chiffres)';
-    if (!estEmailValide(form.email)) e.email = "Format d'email invalide";
+    if (!estEmailValide(form.email)) e.email = "Utilisez une adresse Gmail, Outlook, Hotmail, Live, Yahoo ou iCloud";
 
-    if (form.password) {
-      const p = form.password;
-      if (p.length < 8 || !/[a-zA-Z]/.test(p) || !/[0-9]/.test(p)) {
-        e.password = 'Mot de passe : 8+ caractères, 1 lettre et 1 chiffre minimum';
-      }
+    const p = form.password;
+    if (!p) {
+      e.password = 'Le mot de passe est obligatoire';
+    } else if (p.length < 8 || !/[a-zA-Z]/.test(p) || !/[0-9]/.test(p)) {
+      e.password = 'Mot de passe : 8+ caractères, 1 lettre et 1 chiffre minimum';
     }
 
-    if (form.role_demande === 'enseignant') {
-      const dateErr = verifierDateNaissance(form.date_naissance, 18, 70);
-      if (dateErr) e.date_naissance = dateErr;
+    const estEleve = form.role_demande === 'eleve';
+    const { min, max } = AGES[form.role_demande];
+    const dateErr = verifierDateNaissance(form.date_naissance, min, max);
+    if (dateErr) e.date_naissance = dateErr;
 
-      if (!form.telephone) {
-        e.telephone = 'Le téléphone est requis pour les enseignants';
-      } else if (!estTelAlgerienValide(form.telephone)) {
-        e.telephone = 'Format algérien attendu (ex. 0550 12 34 56)';
-      }
+    if (!form.telephone.trim()) {
+      if (!estEleve) e.telephone = 'Le téléphone est obligatoire';
+    } else if (!estTelAlgerienValide(form.telephone)) {
+      e.telephone = 'Format algérien attendu (ex. 0550 12 34 56)';
+    }
 
-      if ((form.specialites || []).length === 0) {
-        e.specialites = 'Sélectionnez au moins une spécialité';
-      }
+    if (form.role_demande === 'enseignant' && form.specialites.length === 0) {
+      e.specialites = 'Sélectionnez au moins une spécialité';
     }
 
     setErrors(e);
@@ -179,15 +197,14 @@ export default function RequestAccount({ onBack }) {
         role_demande: form.role_demande,
       };
 
-      if (form.password) payload.password = form.password;
+      payload.password = form.password;
 
-      // Champs enseignant uniquement
+      payload.date_naissance = form.date_naissance;
+      if (form.telephone.trim()) payload.telephone = normaliserTel(form.telephone);
+
+      // Spécialités : enseignant uniquement
       if (form.role_demande === 'enseignant') {
-        if (form.date_naissance) payload.date_naissance = form.date_naissance;
-        if (form.telephone) payload.telephone = normaliserTel(form.telephone);
-        if (form.specialites.length > 0) {
-          payload.specialites = form.specialites.join(', ');
-        }
+        payload.specialites = form.specialites.join(', ');
       }
 
       await api.post('/requests', payload);
@@ -233,6 +250,8 @@ export default function RequestAccount({ onBack }) {
   }
 
   const isEnseignant = form.role_demande === 'enseignant';
+  const isEleve = form.role_demande === 'eleve';
+  const ages = AGES[form.role_demande];
 
   return (
     <div className="auth-split-page">
@@ -308,24 +327,20 @@ export default function RequestAccount({ onBack }) {
             type="password" value={form.password}
             onChange={(v) => setForm({ ...form, password: v })} error={errors.password} />
 
+          <Field icon={<FaBirthdayCake />}
+            label={`Date de naissance (${ages.min} à ${ages.max} ans)`}
+            type="date" value={form.date_naissance}
+            onChange={(v) => setForm({ ...form, date_naissance: v })}
+            error={errors.date_naissance} />
+
+          <Field icon={<FaPhone />}
+            label={`Téléphone${isEleve ? ' (facultatif)' : ''}, ex. 0550 12 34 56`}
+            type="tel" value={form.telephone}
+            onChange={(v) => setForm({ ...form, telephone: v })}
+            required={!isEleve} error={errors.telephone} />
+
           {isEnseignant && (
             <>
-              <p style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '8px', fontStyle: 'italic' }}>
-                Champs spécifiques enseignant :
-              </p>
-
-              <Field icon={<FaBirthdayCake />}
-                label="Date de naissance (18 ans minimum)"
-                type="date" value={form.date_naissance}
-                onChange={(v) => setForm({ ...form, date_naissance: v })}
-                required={false} error={errors.date_naissance} />
-
-              <Field icon={<FaPhone />}
-                label="Téléphone (format algérien, ex. 0550 12 34 56)"
-                value={form.telephone}
-                onChange={(v) => setForm({ ...form, telephone: v })}
-                error={errors.telephone} />
-
               {/* Spécialités multi-sélection */}
               <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                 <label style={{ fontSize: '13px', fontWeight: '600' }}>Spécialités</label>

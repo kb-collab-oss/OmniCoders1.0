@@ -84,6 +84,9 @@ async function creerDemande(suffix) {
       prenom: 'SuperAdmin',
       email,
       role_demande: 'parent',
+      password: 'Demande2026!',
+      date_naissance: '1980-01-15',
+      telephone: '0550112233',
     }),
   });
   return { status: res.status, body: await res.json(), email };
@@ -156,7 +159,7 @@ describe('Super admin - demandes de compte', () => {
     expect(body.some((r) => r.email === created.email)).toBe(true);
   });
 
-  test('Approbation -> 200, utilisateur créé, login OK avec mot de passe temporaire', async () => {
+  test('Approbation -> 200, utilisateur créé, login OK avec le mot de passe choisi', async () => {
     const created = await creerDemande('approve');
     const token = await getToken(SUPER);
 
@@ -167,12 +170,12 @@ describe('Super admin - demandes de compte', () => {
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.utilisateur_id).toBeGreaterThan(0);
-    expect(body.mot_de_passe_temporaire).toBeTruthy();
+    expect(body.mot_de_passe_temporaire).toBeNull();
 
     const login = await fetch(`${API}/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: created.email, password: body.mot_de_passe_temporaire }),
+      body: JSON.stringify({ email: created.email, password: 'Demande2026!' }),
     });
     expect(login.status).toBe(200);
   });
@@ -306,6 +309,8 @@ describe('Demandes enseignant enrichies', () => {
         prenom: 'Paul',
         email,
         role_demande: 'enseignant',
+        date_naissance: '1980-03-20',
+        telephone: '0661223344',
         specialites: 'Histoire-Géo',
         password: 'PaulPass2026!',
       }),
