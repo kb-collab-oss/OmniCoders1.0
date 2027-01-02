@@ -11,6 +11,7 @@ const adminRoutes = require('./routes/admin');
 const elevesRoutes = require('./routes/eleves');
 const requestsRoutes = require('./routes/requests');
 const settingsRoutes = require('./routes/settings');
+const parentRoutes = require('./parent/parent');
 const enseignantRoutes = require('./routes/enseignant');
 const auditLogsRoutes = require('./routes/audit-logs');
 const etablissementsRoutes = require('./routes/etablissements');
@@ -59,6 +60,7 @@ app.use('/api/requests', requestsRoutes);
 app.use('/api/etablissements', etablissementsRoutes);
 app.use('/api/me', meRoutes);
 app.use('/api/settings', settingsRoutes);
+app.use('/api/parent', parentRoutes);
 app.use('/api/enseignant', enseignantRoutes);
 
 app.use((req, res) => {
