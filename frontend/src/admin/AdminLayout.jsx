@@ -9,6 +9,7 @@ const ITEMS = [
   { to: '/admin/eleves', label: 'Élèves et parents', icon: 'student' },
   { to: '/admin/classes', label: 'Classes et affectations', icon: 'classes' },
   { to: '/admin/emploi-du-temps', label: 'Emploi du temps', icon: 'timetable' },
+  { to: '/admin/notes', label: 'Notes publiées', icon: 'classes' },
   { to: '/admin/justificatifs', label: 'Justificatifs', icon: 'justify' },
   { to: '/admin/circulaires', label: 'Circulaires', icon: 'megaphone' },
   { to: '/admin/autorisations', label: 'Autorisations de sortie', icon: 'permission' },

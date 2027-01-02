@@ -20,6 +20,9 @@ export const getAbsences = () => api.get('/me/absences').then((r) => r.data);
 export const getVieScolaire = () => api.get('/me/vie-scolaire').then((r) => r.data);
 export const getAutorisations = () => api.get('/me/autorisations').then((r) => r.data);
 
+export const getBulletin = (periodeId) =>
+  api.get('/me/bulletin', { params: { periode_id: periodeId } }).then((r) => r.data);
+
 // Le bulletin demande le jeton : on récupère le PDF en blob puis on déclenche le téléchargement.
 export async function telechargerBulletin(periodeId, nomFichier = 'bulletin.pdf') {
   const reponse = await api.get('/me/bulletin.pdf', {

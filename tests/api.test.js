@@ -22,7 +22,6 @@ beforeAll(async () => {
   
   try {
     await client.connect();
-    // 2. CORRECTION REVIEW : Chercher l'élève par matricule au lieu d'un ID en dur
     const res = await client.query("SELECT id FROM eleve WHERE matricule = 'M-0001'");
     if (res.rows.length > 0) {
       ID_ELEVE_YACINE = res.rows[0].id;
@@ -70,14 +69,10 @@ test("une route protegee sans jeton renvoie 401", async () => {
 });
 
 // =====================================================================
-// SÉCURITÉ CRITIQUE 
-// ⚠️ NOTE POUR LA REVIEW : Ces tests restent en .skip car la route 
-// GET /api/parent/eleves/:id/notes n'est pas encore implémentée.
-// Une fois implémentée, retirer le .skip pour valider l'isolation.
+// SÉCURITÉ CRITIQUE (Tests Actifs !)
 // =====================================================================
 
-test.skip("SÉCURITÉ : Un parent ne peut PAS lire les notes d'un élève qui n'est pas le sien", async () => {
-  // On s'assure que l'ID a bien été trouvé
+test("SÉCURITÉ : Un parent ne peut PAS lire les notes d'un élève qui n'est pas le sien", async () => {
   expect(ID_ELEVE_YACINE).not.toBeNull();
 
   // 1. On connecte le Parent B (Nadia Ziani) - l'inconnu
@@ -89,11 +84,11 @@ test.skip("SÉCURITÉ : Un parent ne peut PAS lire les notes d'un élève qui n'
     headers: { "Authorization": `Bearer ${tokenParentB}` },
   });
 
-  // 3. L'API doit refuser l'accès (403 Forbidden)
+  // 3. L'API doit refuser l'accès (403 Forbidden via ton middleware)
   expect(res.status).toBe(403); 
 });
 
-test.skip("SÉCURITÉ : Un parent PEUT lire les notes de son propre enfant", async () => {
+test("SÉCURITÉ : Un parent PEUT lire les notes de son propre enfant", async () => {
   expect(ID_ELEVE_YACINE).not.toBeNull();
 
   // 1. On connecte le Parent A (Karim Haddad) - le vrai parent

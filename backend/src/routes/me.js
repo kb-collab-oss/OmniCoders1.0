@@ -17,6 +17,7 @@ const garde = (action, ressource) => [
 
 router.get('/profil', ...garde('LECTURE_PROFIL', 'eleve'), eleve.profil);
 router.get('/notes', ...garde('LECTURE_NOTES', 'note'), eleve.notes);
+router.get('/bulletin', ...garde('LECTURE_BULLETIN', 'bulletin'), eleve.bulletinEcran);
 router.get('/bulletin.pdf', ...garde('TELECHARGEMENT_BULLETIN', 'bulletin'), eleve.bulletin);
 router.get('/emploi-du-temps', ...garde('LECTURE_EMPLOI_DU_TEMPS', 'emploi_du_temps'), eleve.emploiDuTemps);
 router.get('/devoirs', ...garde('LECTURE_DEVOIRS', 'devoir'), eleve.devoirs);

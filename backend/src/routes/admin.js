@@ -5,6 +5,7 @@ const { listMatieres, createMatiere, updateMatiere } = require('../controllers/m
 const { listClasses, createClass, updateClass } = require('../controllers/classesController');
 const eleves = require('../controllers/admin/eleves');
 const planning = require('../controllers/admin/planning');
+const { listNotes, bulletinEleve, publierBulletins } = require('../controllers/admin/notes');
 const vie = require('../controllers/admin/vieScolaire');
 const com = require('../controllers/admin/communication');
 const { getStats } = require('../controllers/admin/stats');
@@ -28,6 +29,9 @@ router.post('/classes', proteger('CREATE_CLASS', 'classe'), createClass);
 router.patch('/classes/:id', proteger('UPDATE_CLASS', 'classe'), updateClass);
 router.get('/vie-scolaire', proteger('LIST_VIE_SCOLAIRE', 'incident'), vie.listSanctions);
 router.post('/vie-scolaire', proteger('CREATE_VIE_SCOLAIRE', 'incident'), vie.createSanction);
+router.get('/notes', proteger('LIST_NOTES', 'note'), listNotes);
+router.get('/eleves/:id/bulletin.pdf', proteger('TELECHARGEMENT_BULLETIN', 'bulletin'), bulletinEleve);
+router.post('/bulletins/publier', proteger('PUBLIER_BULLETINS', 'bulletin'), publierBulletins);
 router.get('/stats', proteger('GET_STATS', 'stats'), getStats);
 router.get('/eleves', proteger('LIST_ELEVES', 'eleve'), eleves.listEleves);
 router.post('/eleves', proteger('CREATE_ELEVE', 'eleve'), eleves.createEleve);

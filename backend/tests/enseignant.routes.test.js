@@ -1354,3 +1354,11 @@ test('refuse les élèves d’une classe non affectée', async () => {
 
   expect(response.status).toBe(403);
 });
+test('refuse l’emploi du temps d’une classe non affectée', async () => {
+  pool.query.mockResolvedValueOnce({ rows: [] });
+
+  const response = await request(app)
+    .get('/api/enseignant/classes/4/emploi-du-temps');
+
+  expect(response.status).toBe(403);
+});

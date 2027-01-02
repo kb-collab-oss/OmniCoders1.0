@@ -33,6 +33,8 @@ services:
       NODE_ENV: ${NODE_ENV:-production}
       DISABLE_RATE_LIMIT: ${DISABLE_RATE_LIMIT:-false}
       ENABLE_TEST_ENDPOINTS: ${ENABLE_TEST_ENDPOINTS:-false}
+    volumes:
+      - uploads_data:/app/uploads
     depends_on:
       db:
         condition: service_healthy
@@ -44,3 +46,6 @@ services:
       - '8080:80'
     depends_on:
       - backend
+
+volumes:
+  uploads_data:

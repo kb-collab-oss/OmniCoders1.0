@@ -701,3 +701,12 @@ body {
     grid-template-columns: 1fr;
   }
 }
+/* Demande de compte : même style que la connexion */
+.request-form .auth-field label { display: block; }
+.request-form .auth-field input { display: block; margin-top: 6px; }
+.request-form select {
+  width: 100%; padding: 13px 16px !important; border-radius: 8px !important;
+  border: 1px solid #dbe4ff !important; background-color: #f0f5ff !important;
+}
+.request-form [aria-invalid='true'] { border-color: #ef4444; }
+.request-form .field-msg { color: #ef4444; font-size: 12px; }

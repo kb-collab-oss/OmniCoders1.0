@@ -1,76 +1,126 @@
 const PDFDocument = require('pdfkit');
 
 const nombre = (n) => Number(n).toLocaleString('fr-FR', { maximumFractionDigits: 2 });
+const arrondir = (n) => Math.round(n * 100) / 100;
 
-// Génère le relevé de notes d'une période et l'écrit dans `sortie` (flux HTTP).
-// `donnees` : { etablissement, eleve, classe, periode, notes, moyennes }
-function ecrireBulletin(sortie, donnees) {
-  const { etablissement, eleve, classe, periode, notes, moyennes } = donnees;
-  const doc = new PDFDocument({ size: 'A4', margin: 50, info: { Title: `Bulletin ${periode.nom} - ${eleve.prenom} ${eleve.nom}` } });
-  doc.pipe(sortie);
+function mention(m) {
+  if (m === null) return 'Incomplète';
+  if (m >= 16) return 'Très bien';
+  if (m >= 14) return 'Bien';
+  if (m >= 12) return 'Assez bien';
+  if (m >= 10) return 'Passable';
+  return 'Insuffisant';
+}
 
-  const gauche = doc.page.margins.left;
-  const largeur = doc.page.width - gauche - doc.page.margins.right;
-
-  doc.fillColor('#1b2f6b').fontSize(18).font('Helvetica-Bold').text(etablissement?.nom || 'Établissement');
-  if (etablissement?.adresse) doc.fontSize(9).font('Helvetica').fillColor('#5a6679').text(etablissement.adresse);
-
-  doc.moveDown(1).fontSize(16).font('Helvetica-Bold').fillColor('#1b2f6b').text(`Bulletin de notes - ${periode.nom}`);
-  doc.moveDown(0.5).fontSize(11).font('Helvetica').fillColor('#1c2433');
-  doc.text(`Élève : ${eleve.prenom} ${eleve.nom}   (matricule ${eleve.matricule})`);
-  if (classe) doc.text(`Classe : ${classe.nom}   -   Année scolaire ${classe.annee_scolaire}`);
-
-  // Tableau des matières
-  doc.moveDown(1.2);
-  const colonnes = [
-    { titre: 'Matière', x: gauche, w: largeur - 170 },
-    { titre: 'Coefficient', x: gauche + largeur - 170, w: 80 },
-    { titre: 'Moyenne /20', x: gauche + largeur - 90, w: 90 },
-  ];
-  let y = doc.y;
-  doc.rect(gauche, y, largeur, 22).fill('#1b2f6b');
-  doc.fillColor('#ffffff').font('Helvetica-Bold').fontSize(10);
-  colonnes.forEach((c) => doc.text(c.titre, c.x + 8, y + 6, { width: c.w - 8 }));
-  y += 22;
-
-  doc.font('Helvetica').fontSize(11).fillColor('#1c2433');
-  moyennes.matieres.forEach((m, i) => {
-    if (i % 2 === 0) doc.rect(gauche, y, largeur, 22).fill('#f4f7fb');
-    doc.fillColor('#1c2433');
-    doc.text(m.libelle, colonnes[0].x + 8, y + 6, { width: colonnes[0].w - 8 });
-    doc.text(nombre(m.coefficient), colonnes[1].x + 8, y + 6, { width: colonnes[1].w - 8 });
-    doc.text(m.moyenne === null ? '-' : nombre(m.moyenne), colonnes[2].x + 8, y + 6, { width: colonnes[2].w - 8 });
-    y += 22;
-  });
-
-  doc.rect(gauche, y, largeur, 26).fill('#e8f0fb');
-  doc.fillColor('#1b2f6b').font('Helvetica-Bold').fontSize(12);
-  doc.text('Moyenne générale', colonnes[0].x + 8, y + 7, { width: colonnes[0].w });
-  doc.text(moyennes.generale === null ? '-' : `${nombre(moyennes.generale)} / 20`, colonnes[2].x + 8, y + 7, { width: colonnes[2].w - 8 });
-  y += 26;
-
-  // Appréciations des enseignants
-  const avecAppreciation = notes.filter((n) => n.appreciation);
-  if (avecAppreciation.length > 0) {
-    doc.y = y + 20;
-    doc.x = gauche;
-    doc.fillColor('#1b2f6b').font('Helvetica-Bold').fontSize(13).text('Appréciations');
-    doc.moveDown(0.4).font('Helvetica').fontSize(10.5).fillColor('#1c2433');
-    avecAppreciation.forEach((n) => {
-      doc.font('Helvetica-Bold').text(`${n.matiere} - ${n.intitule || 'Évaluation'} : `, { continued: true });
-      doc.font('Helvetica').text(n.appreciation);
-      doc.moveDown(0.3);
-    });
-  }
-
-  doc.fontSize(8.5).fillColor('#5a6679').text(
-    'Document généré automatiquement à partir des notes publiées. Il ne remplace pas le bulletin officiel validé par la direction.',
-    gauche,
-    doc.page.height - 70,
-    { width: largeur }
+// Rassemble ce qui figure sur le bulletin : enseignants, appréciations, totaux, absences.
+async function completerBulletin(pool, { eleveId, classeId, periodeId, notes, moyennes }) {
+  const { rows: profs } = await pool.query(
+    `SELECT a.matiere_id, e.nom, e.prenom
+       FROM affectation a
+       JOIN enseignant e ON e.id = a.enseignant_id
+       JOIN classe c ON c.id = a.classe_id AND c.annee_scolaire = a.annee_scolaire
+      WHERE a.classe_id = $1`,
+    [classeId]
+  );
+  const { rows: assiduite } = await pool.query(
+    `SELECT a.type, COUNT(*)::int AS total
+       FROM absence a
+       JOIN periode p ON p.id = $2 AND a.date_absence BETWEEN p.debut AND p.fin
+      WHERE a.eleve_id = $1 AND a.supprime_le IS NULL
+      GROUP BY a.type`,
+    [eleveId, periodeId]
+  );
+  const { rows: naissance } = await pool.query(
+    "SELECT to_char(date_naissance, 'DD/MM/YYYY') AS date_naissance FROM eleve WHERE id = $1",
+    [eleveId]
   );
 
+  let totalCoefficients = 0;
+  let totalPoints = 0;
+  const lignes = moyennes.matieres.map((m) => {
+    const prof = profs.find((p) => p.matiere_id === m.matiere_id);
+    const avecTexte = notes.filter((n) => n.matiere_id === m.matiere_id && n.appreciation);
+    const points = m.moyenne === null ? null : arrondir(m.moyenne * m.coefficient);
+    if (points !== null) {
+      totalCoefficients += m.coefficient;
+      totalPoints += points;
+    }
+    const continu = m.evaluation === null || m.devoir === null ? null : arrondir((m.evaluation + m.devoir) / 2);
+    return {
+      ...m,
+      enseignant: prof ? `${prof.prenom} ${prof.nom}` : '',
+      continu,
+      points,
+      appreciation: avecTexte.length ? avecTexte[avecTexte.length - 1].appreciation : mention(m.moyenne),
+    };
+  });
+  const compter = (type) => assiduite.find((a) => a.type === type)?.total || 0;
+
+  return {
+    matieres: lignes,
+    generale: moyennes.generale,
+    totalCoefficients,
+    totalPoints: arrondir(totalPoints),
+    absences: compter('absence'),
+    retards: compter('retard'),
+    date_naissance: naissance[0]?.date_naissance || '',
+  };
+}
+
+// Génère le bulletin d'une période et l'écrit dans `sortie` (flux HTTP).
+function ecrireBulletin(sortie, { etablissement, eleve, classe, periode, details, annuelle = null }) {
+  const doc = new PDFDocument({ size: 'A4', layout: 'landscape', margin: 36, info: { Title: `Bulletin ${periode.nom} - ${eleve.prenom} ${eleve.nom}` } });
+  doc.pipe(sortie);
+  const gauche = 36;
+  const largeur = doc.page.width - 72;
+
+  doc.font('Helvetica-Bold').fontSize(11).text('République Algérienne Démocratique et Populaire', { align: 'center' });
+  doc.text("Ministère de l'Éducation Nationale", { align: 'center' });
+  doc.moveDown(0.5).fontSize(15).text(`Bulletin de notes - ${periode.nom}`, { align: 'center' });
+  doc.moveDown(0.5).font('Helvetica').fontSize(10);
+  doc.text(`Établissement : ${etablissement?.nom || ''}      Année scolaire : ${classe?.annee_scolaire || ''}`);
+  doc.text(`Nom et prénom : ${eleve.nom} ${eleve.prenom}      Né(e) le : ${details.date_naissance}      Classe : ${classe?.nom || ''}      Matricule : ${eleve.matricule}`);
+
+  const colonnes = [
+    ['Matière / Enseignant', 150], ['Évaluation\n/20', 60], ['Devoir\n/20', 55], ['Moy. continue', 60],
+    ['Composition\n/20', 70], ['Moyenne\n/20', 60], ['Coef.', 40], ['Moy. x Coef.', 60], ['Appréciation', largeur - 555],
+  ];
+  let y = doc.y + 10;
+  const ligne = (valeurs, hauteur, gras = false) => {
+    if (y + hauteur > doc.page.height - 36) {
+      doc.addPage();
+      y = 36;
+    }
+    let x = gauche;
+    doc.font(gras ? 'Helvetica-Bold' : 'Helvetica').fontSize(8.5);
+    colonnes.forEach(([, w], i) => {
+      doc.rect(x, y, w, hauteur).stroke();
+      doc.text(String(valeurs[i]), x + 3, y + 4, { width: w - 6, height: hauteur - 5, align: i === 0 || i === 8 ? 'left' : 'center', ellipsis: true });
+      x += w;
+    });
+    y += hauteur;
+  };
+
+  ligne(colonnes.map(([titre]) => titre), 28, true);
+  details.matieres.forEach((m) => ligne([
+    `${m.libelle}\n${m.enseignant}`, nombre(m.evaluation), nombre(m.devoir), nombre(m.continu),
+    nombre(m.composition), nombre(m.moyenne), nombre(m.coefficient), nombre(m.points), m.appreciation,
+  ], 26));
+  ligne(['Totaux', '', '', '', '', '', nombre(details.totalCoefficients), nombre(details.totalPoints), ''], 18, true);
+
+  if (y > doc.page.height - 130) {
+    doc.addPage();
+    y = 36;
+  }
+  doc.x = gauche;
+  doc.y = y + 10;
+  doc.font('Helvetica-Bold').fontSize(11);
+  doc.text(`Moyenne du trimestre : ${details.generale === null ? 'incomplète' : `${nombre(details.generale)} / 20`}`);
+  if (annuelle !== null) doc.text(`Moyenne annuelle : ${nombre(annuelle)} / 20`);
+  doc.font('Helvetica').fontSize(10).text(`Absences : ${details.absences}      Retards : ${details.retards}`);
+  doc.moveDown(0.8).text('Observations du conseil de classe : ....................................................................................');
+  doc.moveDown(0.8).text('Le directeur (signature et cachet) :', { align: 'right' });
   doc.end();
 }
 
-module.exports = { ecrireBulletin };
+module.exports = { ecrireBulletin, completerBulletin };
