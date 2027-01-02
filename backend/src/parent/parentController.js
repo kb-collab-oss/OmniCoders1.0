@@ -2,7 +2,12 @@ const fs = require('fs');
 const path = require('path');
 const pool = require('../config/db');
 const { parsePositiveInt, handleDbError } = require('./parentAccess');
-const { JUSTIFICATIFS_DIR, cleanupUploadedFile } = require('./justificatifUpload');
+const {
+  getJustificatifsDir,
+  MIME_BY_EXT,
+  cleanupUploadedFile,
+  cleanupStoredJustificatif,
+} = require('./justificatifUpload');
 
 const MAX_MOTIF_LENGTH = 1000;
 const REPONSES_AUTORISATION_VALIDES = ['accord', 'refus'];
@@ -109,19 +114,22 @@ async function justifierAbsence(req, res) {
   try {
     const result = pieceJointe
       ? await pool.query(
-          `UPDATE absence
+          `UPDATE absence a
            SET statut_justification = 'en_attente',
                parent_justif_id = $1,
                date_justification = now(),
                motif_justification = $2,
                piece_jointe = $3
-           WHERE id = $4
-             AND eleve_id = $5
-             AND supprime_le IS NULL
-             AND statut_justification IN ('non_justifiee', 'refusee')
-           RETURNING id, date_absence, creneau, type, duree_minutes,
-                     statut_justification, motif, piece_jointe,
-                     parent_justif_id, date_justification, motif_justification`,
+           FROM absence ancien
+           WHERE a.id = ancien.id
+             AND a.id = $4
+             AND a.eleve_id = $5
+             AND a.supprime_le IS NULL
+             AND a.statut_justification IN ('non_justifiee', 'refusee')
+           RETURNING a.id, a.date_absence, a.creneau, a.type, a.duree_minutes,
+                     a.statut_justification, a.motif, a.piece_jointe,
+                     a.parent_justif_id, a.date_justification, a.motif_justification,
+                     ancien.piece_jointe AS old_piece_jointe`,
           [req.parent.id, motif, pieceJointe, absenceId, req.eleveAccess.eleve_id]
         )
       : await pool.query(
@@ -147,7 +155,12 @@ async function justifierAbsence(req, res) {
       });
     }
 
-    return res.json(result.rows[0]);
+    const { old_piece_jointe: oldPieceJointe, ...absence } = result.rows[0];
+    if (pieceJointe && oldPieceJointe && oldPieceJointe !== pieceJointe) {
+      await cleanupStoredJustificatif(oldPieceJointe);
+    }
+
+    return res.json(absence);
   } catch (err) {
     await cleanupUploadedFile(req.file);
     return handleDbError(err, res, req, 'parent_justifier_absence_error', 'Erreur serveur');
@@ -178,15 +191,54 @@ async function getJustificatifAbsence(req, res) {
       });
     }
 
+    const justificatifsDir = getJustificatifsDir();
     const safeName = path.basename(result.rows[0].piece_jointe);
-    const fullPath = path.resolve(JUSTIFICATIFS_DIR, safeName);
-    if (!fullPath.startsWith(JUSTIFICATIFS_DIR + path.sep) || !fs.existsSync(fullPath)) {
+    const fullPath = path.resolve(justificatifsDir, safeName);
+    if (
+      !safeName ||
+      safeName === '.' ||
+      safeName === '..' ||
+      !fullPath.startsWith(justificatifsDir + path.sep)
+    ) {
       return res.status(404).json({
         error: 'Fichier justificatif introuvable sur le serveur',
       });
     }
 
-    return res.sendFile(fullPath);
+    try {
+      await fs.promises.access(fullPath, fs.constants.R_OK);
+    } catch {
+      return res.status(404).json({
+        error: 'Fichier justificatif introuvable sur le serveur',
+      });
+    }
+
+    const ext = path.extname(safeName).toLowerCase();
+    const contentType = MIME_BY_EXT[ext] || 'application/octet-stream';
+    const asciiSafeName = safeName.replace(/[^a-zA-Z0-9._-]/g, '_') || 'justificatif';
+
+    res.setHeader('Cache-Control', 'private, no-store, no-cache, must-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Disposition', `attachment; filename="${asciiSafeName}"`);
+    res.setHeader('Content-Type', contentType);
+
+    return res.sendFile(
+      fullPath,
+      { dotfiles: 'deny', cacheControl: false, etag: false, lastModified: false },
+      (err) => {
+        if (!err || res.headersSent) return;
+        res.removeHeader('Content-Disposition');
+        res.removeHeader('Content-Type');
+        if (err.code === 'ENOENT' || err.status === 404) {
+          res.status(404).json({
+            error: 'Fichier justificatif introuvable sur le serveur',
+          });
+          return;
+        }
+        handleDbError(err, res, req, 'parent_get_justificatif_send_error', 'Erreur serveur');
+      }
+    );
   } catch (err) {
     return handleDbError(err, res, req, 'parent_get_justificatif_error', 'Erreur serveur');
   }
@@ -234,13 +286,13 @@ async function getEmploiDuTempsEnfant(req, res) {
          AND e.etablissement_id = $2
          AND c.etablissement_id = $2
        ORDER BY CASE edt.jour
-                  WHEN 'lundi' THEN 1
-                  WHEN 'mardi' THEN 2
-                  WHEN 'mercredi' THEN 3
-                  WHEN 'jeudi' THEN 4
-                  WHEN 'vendredi' THEN 5
-                  WHEN 'samedi' THEN 6
-                  WHEN 'dimanche' THEN 7
+                  WHEN 'dimanche' THEN 1
+                  WHEN 'lundi' THEN 2
+                  WHEN 'mardi' THEN 3
+                  WHEN 'mercredi' THEN 4
+                  WHEN 'jeudi' THEN 5
+                  WHEN 'vendredi' THEN 6
+                  WHEN 'samedi' THEN 7
                   ELSE 8
                 END,
                 edt.heure_debut ASC,
